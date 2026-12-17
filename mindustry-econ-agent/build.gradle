@@ -1,0 +1,6 @@
+subprojects {
+    apply plugin: 'java'
+    repositories { mavenCentral() }
+    // Compile for Java 17 bytecode with whatever JDK (17+) is installed.
+    tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.release = 17 }
+}

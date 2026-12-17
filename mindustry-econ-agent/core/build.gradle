@@ -1,0 +1,14 @@
+// Pure-Java planning library. No Mindustry dependency, so it can be unit-tested and
+// benchmarked in milliseconds and reused by any front-end (mod, headless harness, sim).
+dependencies {
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+test {
+    useJUnitPlatform()
+    testLogging { events 'passed', 'failed', 'skipped'; exceptionFormat = 'full'; showStandardStreams = true }
+}
+
+apply plugin: 'application'
+application { mainClass = 'econ.bench.Bench' }
