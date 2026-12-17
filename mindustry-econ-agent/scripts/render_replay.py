@@ -42,9 +42,11 @@ for line in open(rec + "/frames.txt"):
         p = line[2:].split(); cur["rem"].append((int(p[0]), int(p[1]), int(p[2])))
 
 # ---------------------------------------------------------------- view box
+SKIP = {"world-processor", "world-message", "world-cell"}
 xs, ys = [], []
 for fr in frames:
-    for bx, by, n, *_ in fr["add"]:
+    for bx, by, n, name, *_ in fr["add"]:
+        if name in SKIP: continue                                  # map-scripting blocks parked in a corner would blow up the view box
         xs += [bx, bx + n]; ys += [by, by + n]
 x0, x1, y0, y1 = min(xs) - 5, max(xs) + 5, min(ys) - 5, max(ys) + 5
 bw, bh = x1 - x0, y1 - y0
@@ -81,6 +83,7 @@ def arrow(a, b, c, dd, rot, col):
     d.polygon([tip, l, r], fill=col)
 
 def draw_block(bx, by, n, name, rot, extra):
+    if name in SKIP: return
     a, b, c, dd = box(bx, by, n)
     if name.startswith("construct:"):
         d.rectangle((a, b, c, dd), fill=(255, 220, 90, 70), outline=(255, 220, 90, 255))

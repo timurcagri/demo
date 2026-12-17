@@ -47,6 +47,7 @@ java -Xmx3g -cp $CP econ.mod.EngineFull serpulo/facility32m 4200 mid 50 2000 v  
 java -Xmx3g -cp $CP econ.mod.EngineFull sweep 3600                      # ... 3 maps x planning budgets (slow: ~30 min)
 java -Xmx3g -cp $CP econ.mod.Replay serpulo/facility32m 1500 4200 rec    # record an engine run (the server jar cannot render) ...
 python3 ../scripts/render_replay.py rec ../results/gameplay-facility32m.mp4 20   # ... and draw it (needs ffmpeg + Pillow)
+java -Xmx3g -cp $CP econ.mod.Replay serpulo/frontier 1800 4200 recf 50 2000   # same for Frontier -> results/gameplay-frontier.mp4
 # full-economy benchmark in the abstract model (12 random instances; ~15 min): value of the extras, quality vs compute,
 # closed-loop re-planning, gap to the exact optimum.  Output of one run: results/fullbench-12x2400.txt
 java -Xmx4g -cp ../core/build/classes/java/main econ.bench.FullBench 12 2400
