@@ -157,13 +157,10 @@ class PlannerTest {
     static double bruteForce(Model m, State s, double horizon) {
         double best = m.idleValue(s, horizon, 0);
         int[] buf = new int[Res.N];
-        for (int i = 0; i < m.sites.length; i++) {
-            for (Action.Kind k : Action.Kind.values()) {
-                Action a = new Action(k, i);
-                if (!m.legal(s, a)) continue;
-                State c = m.step(s, a, horizon, buf);
-                if (c != null) best = Math.max(best, bruteForce(m, c, horizon));
-            }
+        for (Action a : m.actions) {
+            if (!m.legal(s, a)) continue;
+            State c = m.step(s, a, horizon, buf);
+            if (c != null) best = Math.max(best, bruteForce(m, c, horizon));
         }
         return best;
     }

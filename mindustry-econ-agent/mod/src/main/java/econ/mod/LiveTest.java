@@ -10,7 +10,8 @@ import static mindustry.Vars.*;
 /**
  * Drives the real mod code path ({@link LiveAgent}: worker-thread planning, pipelining, build watching)
  * against the headless engine, paced at a fixed multiple of real time so planner latency costs what it
- * would in a game. {@code LiveTest [map] [seconds] [speed] [copper]}.
+ * would in a game. {@code LiveTest [map] [seconds] [speed] [copper] [full]}; {@code full} starts from the mid-game
+ * loadout of {@link EngineFull} and runs the full economy with the anytime planner (50 ms per decision).
  */
 public final class LiveTest {
     public static void main(String[] args) throws Exception {
@@ -22,13 +23,18 @@ public final class LiveTest {
         EngineBoot.loadMap(map);
         Team team = EngineBoot.team();
         var core = team.core();
+        boolean full = args.length > 4 && args[4].equals("full");
         core.items.clear();
-        core.items.add(content.item(Res.COPPER.id), copper);
+        if (full) {
+            int[] start = EngineFull.loadout("mid");
+            for (Res r : Res.values()) if (content.item(r.id) != null && start[r.ordinal()] > 0) core.items.add(content.item(r.id), start[r.ordinal()]);
+        } else core.items.add(content.item(Res.COPPER.id), copper);
 
         // same planner settings and fixed horizon as EngineBench, so only the threading/latency differs
         final double horizon = seconds;
         LiveAgent agent = new LiveAgent(team, LiveAgent.DEFAULT_WANTED, 900)
                 .configure(new econ.plan.Planner.Config(0, 0, 32, true, 400), now -> horizon);
+        if (full) agent.full(true).anytime(50, 2000);
         agent.start();
         double[] w = econ.plan.Model.effortWeights();
         long wall0 = System.nanoTime();

@@ -184,6 +184,23 @@ class SpatialTest {
     }
 
     @Test
+    void everyWantedResourceGetsALaneBeforeAnyGetsAThirdAndRawCoalSkipsThePress() {
+        for (long seed = 1; seed <= 4; seed++) {
+            Grid g = world(seed);
+            LanePlanner.Config cfg = new LanePlanner.Config();
+            cfg.weights = Model.effortWeights();
+            cfg.maxSites = 10;
+            cfg.rawCoal = true;
+            List<SiteLayout> sites = new LanePlanner(g, cfg).plan(List.of(Res.SAND, Res.COPPER, Res.LEAD, Res.COAL, Res.TITANIUM));
+            for (Res r : List.of(Res.SAND, Res.COPPER, Res.LEAD, Res.COAL, Res.TITANIUM))
+                assertTrue(sites.stream().anyMatch(x -> x.item == r), r + " has no lane, seed " + seed);
+            for (Res r : Res.values()) assertTrue(sites.stream().filter(x -> x.item == r).count() <= cfg.maxPerItem, "per-item cap, seed " + seed);
+            assertTrue(sites.stream().noneMatch(x -> x.press != null), "raw coal must not be pressed");
+            assertTrue(LayoutValidator.validate(g, sites).isEmpty(), "seed " + seed);
+        }
+    }
+
+    @Test
     void coalLinesGetAPressTouchingTheCoreAndStayPure() {
         Grid g = world(3);
         LanePlanner.Config cfg = new LanePlanner.Config();

@@ -1,0 +1,30 @@
+engine, 3600 s, mid-game start; value = effort-weighted core stock at the end
+map                    |    greedy   any 5ms  any 50ms any 250ms | plain 50ms plain gr. | model error at 50 ms
+greedy                             value    34656 (shard-capped    20358)  predicted      NaN | drills 68 upg 18 tibelt 3 plant 1 core 1 | plan     40 ms, wall 8 s
+full                               value    41794 (shard-capped    27277)  predicted    35400 | drills 70 upg 16 tibelt 2 plant 1 core 1 | plan   3075 ms, wall 11 s
+full                               value    43080 (shard-capped    27799)  predicted    42739 | drills 47 upg 16 tibelt 0 plant 1 core 1 | plan  31059 ms, wall 38 s
+full                               value    42923 (shard-capped    27820)  predicted    42739 | drills 47 upg 16 tibelt 0 plant 1 core 1 | plan 145354 ms, wall 152 s
+plain                              value    21678 (shard-capped    21678)  predicted    21678 | drills 43 upg  0 tibelt 0 plant 0 core 0 | plan  39817 ms, wall 44 s
+greedy-plain                       value    18594 (shard-capped    18594)  predicted      NaN | drills 68 upg 18 tibelt 3 plant 0 core 0 | plan     21 ms, wall 8 s
+serpulo/facility32m    |     34656     41794     43080     42923 |     21678     18594 | +0.8%
+greedy                             value    47080 (shard-capped    26281)  predicted      NaN | drills 77 upg 15 tibelt 4 plant 0 core 1 | plan     40 ms, wall 91 s
+  estimated background income: silicon 1.02/s
+full                               value    48081 (shard-capped    27451)  predicted    21322 | drills 65 upg 15 tibelt 7 plant 0 core 1 | plan   3036 ms, wall 80 s
+  estimated background income: silicon 1.20/s
+full                               value    45881 (shard-capped    26049)  predicted    21700 | drills 66 upg 15 tibelt 8 plant 0 core 1 | plan  24516 ms, wall 112 s
+  estimated background income: silicon 1.05/s
+full                               value    45870 (shard-capped    26048)  predicted    21700 | drills 77 upg 14 tibelt 8 plant 0 core 1 | plan  39163 ms, wall 122 s
+  estimated background income: silicon 1.06/s
+plain                              value    32036 (shard-capped    32036)  predicted    21700 | drills 65 upg  0 tibelt 8 plant 0 core 0 | plan  41159 ms, wall 121 s
+  estimated background income: silicon 1.01/s
+greedy-plain                       value    32449 (shard-capped    32449)  predicted      NaN | drills 77 upg 15 tibelt 3 plant 0 core 0 | plan     40 ms, wall 94 s
+  estimated background income: silicon 1.20/s
+serpulo/overgrowth     |     47080     48081     45881     45870 |     32036     32449 | +111.4%
+greedy                             value    44453 (shard-capped    30009)  predicted      NaN | drills 61 upg 17 tibelt 3 plant 1 core 1 | plan     31 ms, wall 35 s
+  estimated background income: coal 1.13/s
+full                               value    47230 (shard-capped    30287)  predicted    33850 | drills 58 upg 17 tibelt 1 plant 1 core 1 | plan   3077 ms, wall 31 s
+full                               value    47777 (shard-capped    30244)  predicted    36755 | drills 46 upg 17 tibelt 3 plant 1 core 1 | plan  31679 ms, wall 62 s
+full                               value    47803 (shard-capped    30259)  predicted    36755 | drills 56 upg 17 tibelt 2 plant 1 core 1 | plan  34198 ms, wall 72 s
+plain                              value    21243 (shard-capped    21243)  predicted    21264 | drills 61 upg  1 tibelt 0 plant 0 core 0 | plan  40829 ms, wall 69 s
+greedy-plain                       value    20756 (shard-capped    20756)  predicted      NaN | drills 61 upg 17 tibelt 3 plant 0 core 0 | plan     24 ms, wall 32 s
+serpulo/frontier       |     44453     47230     47777     47803 |     21243     20756 | +30.0%

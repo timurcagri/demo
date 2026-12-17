@@ -70,19 +70,30 @@ public final class MindustryAdapter {
         };
     }
 
-    /** True when the tile already holds a finished block of this kind (not a construction site). */
-    public static boolean built(BuildPlan p) {
+    /**
+     * True when {@code team} already has a finished block of this kind standing there, facing the planned way for
+     * rotating blocks. A derelict block left on the map (facility maps are full of them) does not count: it is
+     * not ours and may point anywhere, so the plan must still be carried out over it.
+     */
+    public static boolean built(BuildPlan p, Team team) {
         Tile t = world.tile(p.x, p.y);
-        return t != null && t.block() == p.block && t.build != null
-                && !(t.build instanceof mindustry.world.blocks.ConstructBlock.ConstructBuild);
+        return t != null && t.block() == p.block && t.build != null && t.team() == team
+                && !(t.build instanceof mindustry.world.blocks.ConstructBlock.ConstructBuild)
+                && (!p.block.rotate || t.build.rotation == p.rotation);
     }
 
+    public static boolean built(BuildPlan p) { return built(p, Team.sharded); }
+
     /** All belt plans of {@code layout} from index {@code from} (inclusive) to {@code to} (exclusive), skipping what exists. */
-    public static List<BuildPlan> beltPlans(SiteLayout layout, int from, int to) {
+    public static List<BuildPlan> beltPlans(SiteLayout layout, int from, int to) { return beltPlans(layout, from, to, Team.sharded); }
+
+    public static List<BuildPlan> beltPlans(SiteLayout layout, int from, int to, Team team) {
         List<BuildPlan> out = new ArrayList<>();
         for (int i = from; i < to; i++) {
             BuildPlan p = beltPlan(layout.belts.get(i));
-            if (!built(p)) out.add(p);
+            Tile t = world.tile(p.x, p.y);
+            if (t != null && t.team() == team && t.block() instanceof mindustry.world.blocks.storage.CoreBlock) continue;   // the Foundation grew over this cell
+            if (!built(p, team)) out.add(p);
         }
         return out;
     }

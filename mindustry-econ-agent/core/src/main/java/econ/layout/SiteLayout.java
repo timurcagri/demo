@@ -68,12 +68,14 @@ public final class SiteLayout {
         int[] ore = new int[s];
         int[][] extra = new int[s][Res.N];
         double[] latency = new double[s];
+        int[] tiles = new int[s];
         int built = 0;
         for (int k = 0; k < s; k++) {
             ore[k] = slots.get(k).ore();
             int need = Math.max(built, slots.get(k).beltsNeeded());
             latency[k] = Catalog.deliveryLatency(slots.get(k).beltsNeeded());
             for (int i = built; i < need; i++) {
+                if (belts.get(i).kind() == Grid.Kind.CONVEYOR) tiles[k]++;     // only plain conveyors can become titanium ones
                 int[] c = cellCost(belts.get(i).kind());
                 for (int r = 0; r < Res.N; r++) extra[k][r] += c[r];
             }
@@ -81,6 +83,6 @@ public final class SiteLayout {
             if (k == 0 && press != null) for (int r = 0; r < Res.N; r++) extra[k][r] += Catalog.GRAPHITE_PRESS.cost()[r];
         }
         return new Site(id, item.id + "#" + id, item, ore, extra, distToCore,
-                press != null ? Catalog.GRAPHITE_PRESS : null, beltCap, latency);
+                press != null ? Catalog.GRAPHITE_PRESS : null, beltCap, latency, tiles);
     }
 }

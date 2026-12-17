@@ -29,6 +29,7 @@ public final class Policies {
             // Phase 1 grows the economy (only spendable resources count); phase 2 mops up pure tonnage.
             Action bestA = pick(m, s, horizon, m.growthWeights, cost, bestCost, when);
             if (bestA == null) bestA = pick(m, s, horizon, m.weights, cost, bestCost, when);
+            if (bestA == null) bestA = coreUpIfWorthIt(m, s, horizon, bestCost, when);
             if (bestA == null) return s;
             if (chain) {
                 State next = new State(s);
@@ -42,6 +43,24 @@ public final class Policies {
     }
 
     /**
+     * The Foundation upgrade has no income of its own (it raises the cap and the builder speed), so payback
+     * logic cannot rank it. Take it when, played out idle to the horizon, the state with it is worth more
+     * than the state without it.
+     */
+    private static Action coreUpIfWorthIt(Model m, State s, double horizon, int[] bestCost, double[] out) {
+        Action up = Action.coreUp();
+        if (!m.legal(s, up)) return null;
+        double dur = m.cost(s, up, bestCost);
+        double start = m.earliestStart(s, bestCost);
+        if (!(start + dur < horizon)) return null;
+        State after = new State(s);
+        m.commit(after, up, start, start + dur, bestCost);
+        if (m.idleValue(after, horizon, 0) <= m.idleValue(s, horizon, 0)) return null;
+        out[0] = start; out[1] = dur;
+        return up;
+    }
+
+    /**
      * Cheapest action that adds copper income: the "restart" cost. A policy must never spend itself into a
      * state where copper income is zero and the stockpile cannot pay for one of these (the economy would be
      * dead: every block costs copper). Weight-based payback alone happily does this by buying lead or scrap.
@@ -49,15 +68,12 @@ public final class Policies {
     static double restartCost(Model m, State s, int[] buf) {
         int cu = Res.COPPER.ordinal();
         double best = Double.MAX_VALUE;
-        for (int i = 0; i < m.sites.length; i++) {
-            for (Action.Kind k : Action.Kind.values()) {
-                Action a = new Action(k, i);
-                if (!m.legal(s, a)) continue;
-                double[] only = COPPER_ONLY;
-                if (m.deltaIncome(s, a, only) <= 1e-12) continue;
-                m.cost(s, a, buf);
-                best = Math.min(best, buf[cu]);
-            }
+        for (Action a : m.actions) {
+            if (!m.legal(s, a)) continue;
+            double[] only = COPPER_ONLY;
+            if (m.deltaIncome(s, a, only) <= 1e-12) continue;
+            m.cost(s, a, buf);
+            best = Math.min(best, buf[cu]);
         }
         return best;
     }
@@ -70,9 +86,8 @@ public final class Policies {
         double restart = restartCost(m, s, new int[Res.N]);
         Action bestA = null;
         double bestScore = Double.MAX_VALUE;
-        for (int i = 0; i < m.sites.length; i++) {
-            for (Action.Kind k : Action.Kind.values()) {
-                Action a = new Action(k, i);
+        {
+            for (Action a : m.actions) {
                 if (!m.legal(s, a)) continue;
                 double dur = m.cost(s, a, cost);
                 double start = m.earliestStart(s, cost);
@@ -82,7 +97,7 @@ public final class Policies {
                 // liveness guard: keep copper flowing, or keep enough copper to restart it
                 double cuIncomeAfter = s.rate[cu] + m.deltaIncome(s, a, COPPER_ONLY);
                 if (cuIncomeAfter <= 1e-9) {
-                    double cuAtStart = Math.min(m.cap, s.stock[cu] + s.rate[cu] * (start - s.t));
+                    double cuAtStart = Math.min(m.capOf(s), s.stock[cu] + s.rate[cu] * (start - s.t));
                     if (cuAtStart - cost[cu] < restart) continue;
                 }
                 double costValue = 0;

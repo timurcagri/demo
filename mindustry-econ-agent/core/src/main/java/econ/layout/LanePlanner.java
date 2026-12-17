@@ -29,10 +29,13 @@ public final class LanePlanner {
     public static final class Config {
         public double horizon = 600;          // seconds of output a lane is credited with
         public int maxSites = 10;
+        public int maxPerItem = 3;            // at most this many lanes of one resource
         public int minOre = 2;                // ignore drills with fewer ore tiles
         public int topK = 5;                  // candidates routed exactly per cluster per round
         public int maxCoreDistance = 120;
         public int minClusterTiles = 6;
+        /** coal goes to the core as coal (for smelter modules) instead of through a graphite press on the way. */
+        public boolean rawCoal = false;
         public double[] weights;              // value per resource (items/second -> value)
         public Router.Params router = new Router.Params();
     }
@@ -112,6 +115,8 @@ public final class LanePlanner {
 
     /** set per search: when the item being planned is not itself pure, it must not touch pure lines. */
     private boolean wantsNonPure = true;
+
+    private boolean pressed(Res item) { return item == Res.COAL && !cfg.rawCoal; }
 
     // ------------------------------------------------------------------ candidates
 
@@ -228,7 +233,7 @@ public final class LanePlanner {
     }
 
     private List<Candidate> candidatesFor(Res item, List<int[]> cluster) {
-        boolean pure = item == Res.COAL;                 // coal lanes feed a press and must stay clean
+        boolean pure = pressed(item);                 // coal lanes feed a press and must stay clean
         wantsNonPure = !pure;
         int minX = Integer.MAX_VALUE, maxX = -1, minY = Integer.MAX_VALUE, maxY = -1;
         for (int[] c : cluster) {
@@ -292,8 +297,8 @@ public final class LanePlanner {
     private double estimate(Candidate c, Res item) {
         int belts = c.hi - c.lo + 1;
         int trunk = g.coreDistance(c.exitX(), c.exitY());
-        double cost = belts + trunk + (item == Res.COAL ? 105 : 0) + 12.0 * c.drills.size();
-        return value(item, c.rate, item == Res.COAL) - cost;
+        double cost = belts + trunk + (pressed(item) ? 105 : 0) + 12.0 * c.drills.size();
+        return value(item, c.rate, pressed(item)) - cost;
     }
 
     // ------------------------------------------------------------------ routing
@@ -311,7 +316,7 @@ public final class LanePlanner {
         double bestCost = Double.MAX_VALUE;
         Router.Route best = null;
 
-        if (item == Res.COAL) {
+        if (pressed(item)) {
             // press touches the core; the trunk must end next to it and stay free of foreign drills
             List<int[]> spots = pressSpots(c.exitX(), c.exitY());
             Router.Params pure = copyParams(rp);
@@ -442,26 +447,56 @@ public final class LanePlanner {
                 clusterItem.add(r);
             }
         }
+        // Every wanted resource gets its best site before any resource gets a second one: a map with a huge sand
+        // field would otherwise fill all slots with sand and leave the economy without copper, lead or coal.
+        java.util.Set<Res> covered = new java.util.HashSet<>();
+        java.util.Set<Integer> banned = new java.util.HashSet<>();
+        java.util.Map<Res, Integer> perItem = new java.util.HashMap<>();
         while (sites.size() < cfg.maxSites) {
             Candidate winner = null;
             Res winnerItem = null;
+            int winnerCluster = -1;
             int siteId = sites.size();
-            for (int ci = 0; ci < allClusters.size(); ci++) {
-                Res item = clusterItem.get(ci);
-                List<Candidate> cands = candidatesFor(item, allClusters.get(ci));
-                int tried = 0;
-                for (Candidate c : cands) {
-                    if (tried >= cfg.topK) break;
-                    tried++;
-                    if (!routeCandidate(c, item, siteId)) continue;
-                    double belts = c.hi - c.lo + 1 + c.route.cells().size() + 12.0 * c.drills.size()
-                            + c.route.bridges() * 12 + (c.press != null ? 105 : 0);
-                    c.score = value(item, c.rate, c.press != null) - belts;
-                    if (winner == null || c.score > winner.score) { winner = c; winnerItem = item; }
+            for (int pass = 0; pass < 2 && winner == null; pass++) {
+                for (int ci = 0; ci < allClusters.size(); ci++) {
+                    if (banned.contains(ci)) continue;
+                    Res item = clusterItem.get(ci);
+                    if (perItem.getOrDefault(item, 0) >= cfg.maxPerItem) continue;
+                    if (pass == 0 && covered.contains(item)) continue;
+                    List<Candidate> cands = candidatesFor(item, allClusters.get(ci));
+                    int tried = 0;
+                    for (Candidate c : cands) {
+                        if (tried >= cfg.topK) break;
+                        tried++;
+                        if (!routeCandidate(c, item, siteId)) continue;
+                        double belts = c.hi - c.lo + 1 + c.route.cells().size() + 12.0 * c.drills.size()
+                                + c.route.bridges() * 12 + (c.press != null ? 105 : 0);
+                        c.score = value(item, c.rate, c.press != null) - belts;
+                        if (winner == null || c.score > winner.score) { winner = c; winnerItem = item; winnerCluster = ci; }
+                    }
+                }
+                if (pass == 0 && (winner == null || winner.score <= 0)) {
+                    winner = null;                                   // nothing uncovered is worth a site: all remaining items count as covered
+                    for (Res r : clusterItem) covered.add(r);
                 }
             }
             if (winner == null || winner.score <= 0) break;
-            sites.add(commit(winner, winnerItem, siteId));
+            // commit tentatively; a site the independent validator does not accept is rolled back and its cluster skipped
+            Grid snapshot = g.copy();
+            List<List<Cell>> beltsBefore = new ArrayList<>();
+            for (SiteLayout l : sites) beltsBefore.add(new ArrayList<>(l.belts));
+            SiteLayout layout = commit(winner, winnerItem, siteId);
+            sites.add(layout);
+            if (!LayoutValidator.validate(g, sites).isEmpty()) {
+                sites.remove(sites.size() - 1);
+                g.restoreFrom(snapshot);
+                for (int i = 0; i < sites.size(); i++) { sites.get(i).belts.clear(); sites.get(i).belts.addAll(beltsBefore.get(i)); }
+                pureSites.remove(siteId);
+                banned.add(winnerCluster);
+                continue;
+            }
+            covered.add(winnerItem);
+            perItem.merge(winnerItem, 1, Integer::sum);
         }
         return sites;
     }

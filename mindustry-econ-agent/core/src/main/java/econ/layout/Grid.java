@@ -99,6 +99,14 @@ public final class Grid {
         link[i] = (byte) linkLen;
     }
 
+    /** Puts the mutable planning state (what is built where) back to that of {@code o}, a {@link #copy()} of this grid taken earlier. */
+    public void restoreFrom(Grid o) {
+        System.arraycopy(o.kind, 0, kind, 0, kind.length);
+        System.arraycopy(o.rot, 0, rot, 0, rot.length);
+        System.arraycopy(o.link, 0, link, 0, link.length);
+        System.arraycopy(o.owner, 0, owner, 0, owner.length);
+    }
+
     public Grid copy() {
         Grid g = new Grid(w, h);
         System.arraycopy(drop, 0, g.drop, 0, drop.length);

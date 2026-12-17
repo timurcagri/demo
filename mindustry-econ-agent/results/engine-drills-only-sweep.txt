@@ -1,0 +1,13 @@
+map                      T[s]    cu0 |  planner   greedy    naive | p/greedy p/naive |  model% | seconds to reach value 4000 (planner/greedy/naive)
+serpulo/groundZero        420    100 |     3913     3130     3918 |   1.250   0.999 |   +8.7 |   NaN /   NaN /   NaN
+serpulo/groundZero        420    200 |     4586     3499     4519 |   1.311   1.015 |   +5.0 |   384 /   NaN /   388
+serpulo/groundZero        600    100 |     6603     5396     6533 |   1.224   1.011 |   +9.4 |   437 /   442 /   425
+serpulo/groundZero        600    200 |     6901     5492     6744 |   1.257   1.023 |   +8.4 |   419 /   406 /   388
+serpulo/groundZero       1200    100 |     8000     8000     8000 |   1.000   1.000 |   +0.0 |   425 /   425 /   425
+serpulo/groundZero       1200    200 |     8000     8000     8000 |   1.000   1.000 |   +0.0 |   389 /   388 /   389
+serpulo/frozenForest      420    100 |     2440      376      612 |   6.490   3.987 |  +10.6 |   NaN /   NaN /   NaN
+serpulo/frozenForest      420    200 |     3290     1808     1736 |   1.820   1.896 |  +20.8 |   NaN /   NaN /   NaN
+serpulo/frozenForest      600    100 |     4790      526      878 |   9.106   5.455 |   -2.9 |   549 /   NaN /   NaN
+serpulo/frozenForest      600    200 |     5527     3847     3417 |   1.437   1.617 |   -7.1 |   508 /   NaN /   NaN
+serpulo/frozenForest     1200    100 |    11099     1024     1764 |  10.839   6.292 |   -8.3 |   621 /   NaN /   NaN
+serpulo/frozenForest     1200    200 |    11280     9170     7704 |   1.230   1.464 |   -7.0 |   615 /   617 /   666

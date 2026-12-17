@@ -82,6 +82,50 @@ public final class Catalog {
     /** Core: Shard stores 4000 per item, Foundation 9000. */
     public static final int SHARD_CAPACITY = 4000;
 
+    // ------------------------------------------------------------------ full economy
+
+    /** Titanium conveyor: 1 copper + 1 lead + 1 titanium per tile. The plain conveyor's copper is part of that. */
+    public static final int[] TITANIUM_CONVEYOR_COST = cost(Res.COPPER, 1, Res.LEAD, 1, Res.TITANIUM, 1);
+    /** Items move 0.0801 / 0.035 = 2.29x faster on titanium belts (Blocks.java; throughput measured 11.25 vs 4.9). */
+    public static final double TITANIUM_SPEEDUP = 0.0801 / 0.035;
+
+    /**
+     * A production module: one crafter plus the combustion generator that powers it, fed either from the core
+     * through unloaders ("hub") or by dedicated belts ("inline"). Rates are per second at full speed.
+     * Smelter 1.5 coal + 3 sand -> 1.5 silicon needs 0.5 power/tick = half a generator; the generator burns
+     * 0.5 coal/s whether or not power is drawn, so a module is charged the full 0.5 coal/s.
+     */
+    public record Plant(String name, int[] cost, double[] in, double[] out) {
+        public Plant {
+            if (cost.length != Res.N || in.length != Res.N || out.length != Res.N) throw new IllegalArgumentException("vectors of length Res.N expected");
+        }
+    }
+
+    private static double[] flow(Object... pairs) {
+        double[] f = new double[Res.N];
+        for (int i = 0; i < pairs.length; i += 2) f[((Res) pairs[i]).ordinal()] = (Double) pairs[i + 1];
+        return f;
+    }
+
+    private static final int[] UNLOADERS = cost(Res.TITANIUM, 50, Res.SILICON, 60);      // two unloaders: 25 Ti + 30 Si each
+
+    /** silicon smelter (30 Cu 25 Pb) + combustion generator (25 Cu 15 Pb) + two unloaders; 40 ticks per craft. */
+    public static final Plant SMELTER_HUB = new Plant("smelter-hub", cost(Res.COPPER, 55, Res.LEAD, 40, Res.TITANIUM, 50, Res.SILICON, 60),
+            flow(Res.COAL, 2.0, Res.SAND, 3.0), flow(Res.SILICON, 1.5));
+    /** same module fed by belts that end in it: no unloaders, so it can bootstrap the first silicon. */
+    public static final Plant SMELTER_INLINE = new Plant("smelter-inline", cost(Res.COPPER, 55, Res.LEAD, 40),
+            flow(Res.COAL, 2.0, Res.SAND, 3.0), flow(Res.SILICON, 1.5));
+    /** kiln (60 Cu 30 graphite 30 Pb) + generator + unloaders; 30 ticks per craft, 0.6 power/tick. */
+    public static final Plant KILN_HUB = new Plant("kiln-hub", cost(Res.COPPER, 85, Res.LEAD, 45, Res.GRAPHITE, 30, Res.TITANIUM, 50, Res.SILICON, 60),
+            flow(Res.LEAD, 2.0, Res.SAND, 2.0, Res.COAL, 0.5), flow(Res.METAGLASS, 2.0));
+
+    /** Core tiers: capacity per item, builder unit build speed, and what the upgrade costs. */
+    public record CoreTier(String name, int capacity, double builderSpeed, int[] upgradeCost) {}
+    public static final CoreTier[] CORE_TIERS = {
+            new CoreTier("shard", SHARD_CAPACITY, 0.5, null),
+            new CoreTier("foundation", 9000, 0.75, cost(Res.COPPER, 3000, Res.LEAD, 3000, Res.SILICON, 2000)),
+    };
+
     /**
      * Empirical corrections measured in the real engine. All default to the values derived from the
      * source so the planner works without a calibration run.

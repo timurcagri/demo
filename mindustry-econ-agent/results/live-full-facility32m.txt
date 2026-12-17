@@ -1,0 +1,40 @@
+t=   0s value    3361  econ agent: PLANNING_LAYOUT (planning drill lanes)
+t=  60s value    2054  econ agent: RUNNING (7 drill fields planned); builds 33, decisions 38, blocked sites 0, planner time 3.8 s
+t= 120s value    1561  econ agent: RUNNING (7 drill fields planned); builds 54, decisions 66, blocked sites 0, planner time 5.2 s
+t= 180s value    2323  econ agent: RUNNING (7 drill fields planned); builds 59, decisions 82, blocked sites 0, planner time 6.1 s
+t= 240s value    3170  econ agent: RUNNING (7 drill fields planned); builds 63, decisions 96, blocked sites 0, planner time 6.8 s
+t= 300s value    4051  econ agent: RUNNING (7 drill fields planned); builds 72, decisions 115, blocked sites 0, planner time 7.8 s
+t= 360s value    5122  econ agent: RUNNING (7 drill fields planned); builds 78, decisions 132, blocked sites 0, planner time 8.6 s
+t= 420s value    6377  econ agent: RUNNING (7 drill fields planned); builds 78, decisions 143, blocked sites 0, planner time 9.2 s
+t= 480s value    7670  econ agent: RUNNING (7 drill fields planned); builds 79, decisions 157, blocked sites 0, planner time 9.8 s
+t= 540s value    8998  econ agent: RUNNING (7 drill fields planned); builds 79, decisions 168, blocked sites 0, planner time 10.4 s
+t= 600s value   10328  econ agent: RUNNING (7 drill fields planned); builds 79, decisions 179, blocked sites 0, planner time 11.0 s
+t= 660s value   11246  econ agent: RUNNING (7 drill fields planned); builds 79, decisions 191, blocked sites 0, planner time 11.6 s
+t= 720s value   11980  econ agent: RUNNING (7 drill fields planned); builds 79, decisions 202, blocked sites 0, planner time 12.1 s
+t= 780s value   12708  econ agent: RUNNING (7 drill fields planned); builds 79, decisions 214, blocked sites 0, planner time 12.7 s
+t= 840s value   13444  econ agent: RUNNING (7 drill fields planned); builds 79, decisions 225, blocked sites 0, planner time 13.3 s
+t= 900s value   14175  econ agent: RUNNING (7 drill fields planned); builds 79, decisions 237, blocked sites 0, planner time 13.8 s
+t= 960s value   14903  econ agent: RUNNING (7 drill fields planned); builds 79, decisions 248, blocked sites 0, planner time 14.5 s
+t=1020s value   15636  econ agent: RUNNING (7 drill fields planned); builds 79, decisions 259, blocked sites 0, planner time 15.0 s
+t=1080s value   16368  econ agent: RUNNING (7 drill fields planned); builds 79, decisions 271, blocked sites 0, planner time 15.6 s
+t=1140s value   17102  econ agent: RUNNING (7 drill fields planned); builds 79, decisions 282, blocked sites 0, planner time 16.2 s
+t=1200s value   17833  econ agent: RUNNING (7 drill fields planned); builds 79, decisions 293, blocked sites 0, planner time 16.7 s
+t=1260s value   18560  econ agent: RUNNING (7 drill fields planned); builds 79, decisions 304, blocked sites 0, planner time 17.3 s
+t=1320s value   19116  econ agent: RUNNING (7 drill fields planned); builds 79, decisions 315, blocked sites 0, planner time 17.8 s
+t=1380s value   19669  econ agent: RUNNING (7 drill fields planned); builds 79, decisions 326, blocked sites 0, planner time 18.4 s
+t=1440s value   20226  econ agent: RUNNING (7 drill fields planned); builds 79, decisions 337, blocked sites 0, planner time 18.9 s
+t=1500s value   20780  econ agent: RUNNING (7 drill fields planned); builds 79, decisions 348, blocked sites 0, planner time 19.5 s
+t=1560s value   21335  econ agent: RUNNING (7 drill fields planned); builds 79, decisions 359, blocked sites 0, planner time 20.0 s
+t=1620s value   21887  econ agent: RUNNING (7 drill fields planned); builds 79, decisions 371, blocked sites 0, planner time 20.6 s
+t=1680s value   22269  econ agent: RUNNING (7 drill fields planned); builds 79, decisions 382, blocked sites 0, planner time 21.2 s
+t=1740s value   22652  econ agent: RUNNING (7 drill fields planned); builds 79, decisions 393, blocked sites 0, planner time 21.7 s
+FINAL (serpulo/facility32m, 1800 s at 4.0x real time, start copper 200): value 23035
+econ agent: RUNNING (7 drill fields planned); builds 79, decisions 404, blocked sites 0, planner time 22.2 s
+  site 0: sand x13 slots, trunk 55 tiles, belts 75
+  site 1: lead x10 slots, trunk 80 tiles, belts 97
+  site 2: copper x8 slots, trunk 101 tiles, belts 109
+  site 3: coal x8 slots, trunk 55 tiles, belts 68
+  site 4: titanium x4 slots, trunk 115 tiles, belts 121
+  site 5: sand x14 slots, trunk 110 tiles, belts 134
+  site 6: sand x13 slots, trunk 94 tiles, belts 111
+

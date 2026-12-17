@@ -1,0 +1,38 @@
+== full economy: 12 instances (half cold start: 200 copper; half mid-game start), horizon 2400 s
+
+-- what the extra actions are worth (value / restricted-model planner, both beam 32)
+full vs drills-only          1.6646   1.3663   1.8608
+  same, shard-capped         1.0409   0.9083   1.1274
+  (the first row includes the Foundation's extra storage; the capped row clips both at 4000/item,
+   i.e. what the plan is worth if the extra room is not counted)
+instances whose plan uses titanium belts: 4/12, production modules: 12/12, core upgrade: 12/12
+
+-- quality vs compute (value / best-known = beam 128 or best of this run), depth cap 12, anytime
+planner                        mean      min   median  tiers used
+greedy (incumbent only)      0.6984   0.6500   0.6992
+anytime 0 ms                 0.6984   0.6500   0.6992  {greedy=12}
+anytime 5 ms                 0.7021   0.6500   0.7007  {beam=7, greedy=5}
+anytime 50 ms                0.9231   0.7078   0.9639  {beam=12}
+anytime 500 ms               0.9558   0.8998   0.9665  {beam=12}
+anytime 5000 ms              0.9610   0.9216   0.9715  {beam=12}
+beam 32 + rollout, full depth   0.9904   0.9709   0.9936
+-- same, full search depth instead of the depth cap
+anytime 500 ms, depth 400    0.9871   0.9735   0.9902
+anytime 5000 ms, depth 400   0.9918   0.9745   0.9959
+
+-- closed loop: re-plan before every build with a per-decision budget, warm-started from the previous plan
+closed loop 5 ms/decision            1.0129   0.9827   1.0184  Foundation built in 12/12, mean at t=1240 s
+closed loop 25 ms/decision           1.0005   0.8388   1.0106  Foundation built in 12/12, mean at t=1296 s
+closed loop 100 ms/decision          0.9973   0.9833   1.0000  Foundation built in 12/12, mean at t=1275 s
+closed loop 5 ms/decision +2 s first   1.0006   0.9745   0.9964  Foundation built in 12/12, mean at t=1259 s
+closed loop 25 ms/decision +2 s first   1.0076   0.9745   1.0104  Foundation built in 12/12, mean at t=1264 s
+closed loop 100 ms/decision +2 s first   1.0032   0.9801   1.0021  Foundation built in 12/12, mean at t=1266 s
+single-shot beam 32: Foundation built in 12/12, mean at t=1264 s
+beam 32 plan time: mean 9955 ms, max 11388 ms
+
+-- gap to the exact optimum (3 lanes of 3 slots, inline smelter, Foundation with 1500-1800 silicon in hand; horizon 7000 s; 16 instances)
+anytime 0 ms   reaches 0.9361 of the optimum on average (worst 0.8999)
+anytime 5 ms   reaches 0.9452 of the optimum on average (worst 0.9004)
+anytime 50 ms  reaches 0.9933 of the optimum on average (worst 0.9428)
+anytime 500 ms reaches 1.0000 of the optimum on average (worst 1.0000)
+beam 32          reaches 0.9846 of the optimum on average (worst 0.9428)

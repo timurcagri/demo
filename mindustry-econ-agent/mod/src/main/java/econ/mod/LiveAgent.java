@@ -46,6 +46,10 @@ public final class LiveAgent {
     private double[] weights;
     private Planner.Config template = new Planner.Config(0, 120, 32, true, 400);
     private java.util.function.DoubleUnaryOperator horizonAt;
+    private EngineAgent.Options options = EngineAgent.Options.DRILLS_ONLY;
+    private EngineAgent.Template reserved;
+    /** per-decision budget of the anytime planner in ms (0 = plain beam search from {@link #template}) and for the first decision. */
+    private double anytimeMs = 0, anytimeFirstMs = 0;
 
     public LiveAgent(Team team, List<Res> wanted, double lookaheadSeconds) {
         this.team = team;
@@ -62,6 +66,19 @@ public final class LiveAgent {
         return this;
     }
 
+    /** Lets the agent also build smelter modules, titanium belts and the Foundation where the map allows. */
+    public LiveAgent full(boolean on) {
+        options = on ? EngineAgent.Options.FULL : EngineAgent.Options.DRILLS_ONLY;
+        return this;
+    }
+
+    /** Switches to the finite-compute planner: {@code ms} per decision (warm-started), {@code firstMs} for the first one. */
+    public LiveAgent anytime(double ms, double firstMs) {
+        this.anytimeMs = ms;
+        this.anytimeFirstMs = firstMs;
+        return this;
+    }
+
     /** Game thread. Snapshots the map and starts planning; {@link #update} picks the result up. */
     public void start() {
         if (phase == Phase.PLANNING_LAYOUT || phase == Phase.RUNNING) return;
@@ -70,7 +87,9 @@ public final class LiveAgent {
         Grid g = MindustryAdapter.readGrid(team);
         List<Res> w = wanted;
         double[] wt = weights;
-        layoutJob = layoutExec.submit(() -> EngineAgent.planLayouts(g, w, 8, wt));
+        boolean raw = options.hubSmelter();
+        reserved = raw ? EngineAgent.reserveTemplate(g, team, options.foundation()) : null;
+        layoutJob = layoutExec.submit(() -> EngineAgent.planLayouts(g, w, 8, wt, raw));
         phase = Phase.PLANNING_LAYOUT;
         message = "planning drill lanes";
     }
@@ -103,9 +122,12 @@ public final class LiveAgent {
                 try {
                     List<SiteLayout> layouts = layoutJob.get();
                     if (layouts.isEmpty()) { phase = Phase.FAILED; message = "no minable ore reachable from the core"; return; }
-                    agent = EngineAgent.create(team, layouts, weights);
+                    agent = EngineAgent.create(team, layouts, weights, options, reserved);
                     var horizon = horizonAt != null ? horizonAt : (java.util.function.DoubleUnaryOperator) (now -> now + lookahead);
-                    driver = agent.new Driver(EngineAgent.planner(template), horizon, EngineAgent.Latency.THREAD, true);
+                    EngineAgent.Strategy strategy = anytimeMs > 0
+                            ? new EngineAgent.AnytimeStrategy(anytimeMs, anytimeFirstMs, template.tail())
+                            : EngineAgent.planner(template);
+                    driver = agent.new Driver(strategy, horizon, EngineAgent.Latency.THREAD, true);
                     phase = Phase.RUNNING;
                     message = layouts.size() + " drill fields planned";
                 } catch (Exception e) {

@@ -1,0 +1,11 @@
+map serpulo/facility32m, 3600 s, mid start, anytime 50 ms/decision (+2000 ms first)
+full action set, anytime           value    43094 (shard-capped    27852)  predicted    42739 | drills 45 upg 16 tibelt 1 plant 1 core 1 | plan  31106 ms, wall 39 s
+drills only, anytime               value    21678 (shard-capped    21678)  predicted    21678 | drills 43 upg  0 tibelt 0 plant 0 core 0 | plan  39809 ms, wall 45 s
+full action set, greedy ROI        value    34653 (shard-capped    20356)  predicted      NaN | drills 68 upg 18 tibelt 3 plant 1 core 1 | plan     31 ms, wall 9 s
+drills only, greedy ROI            value    18594 (shard-capped    18594)  predicted      NaN | drills 68 upg 18 tibelt 3 plant 0 core 0 | plan     24 ms, wall 9 s
+map serpulo/frontier, 3600 s, mid start, anytime 50 ms/decision (+2000 ms first)
+full action set, anytime           value    47779 (shard-capped    30244)  predicted    36755 | drills 46 upg 17 tibelt 3 plant 1 core 1 | plan  31646 ms, wall 60 s
+drills only, anytime               value    21243 (shard-capped    21243)  predicted    21264 | drills 61 upg  1 tibelt 0 plant 0 core 0 | plan  40904 ms, wall 69 s
+full action set, greedy ROI        value    44457 (shard-capped    30013)  predicted      NaN | drills 61 upg 17 tibelt 3 plant 1 core 1 | plan     27 ms, wall 33 s
+  estimated background income: coal 1.13/s
+drills only, greedy ROI            value    20756 (shard-capped    20756)  predicted      NaN | drills 61 upg 17 tibelt 3 plant 0 core 0 | plan     24 ms, wall 24 s

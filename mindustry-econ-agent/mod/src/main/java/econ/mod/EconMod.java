@@ -19,7 +19,7 @@ import static mindustry.Vars.state;
 
 /**
  * Mindustry entry point. The agent never starts by itself: {@code econ on} (server console or chat) starts it
- * for the caller's team, {@code econ off} stops it, {@code econ status} reports.
+ * for the caller's team ({@code econ full}: with the full action set), {@code econ off} stops it, {@code econ status} reports.
  */
 public class EconMod extends Mod {
     private LiveAgent agent;
@@ -45,7 +45,7 @@ public class EconMod extends Mod {
     private String handle(String[] args, Team team) {
         String cmd = args.length == 0 ? "status" : args[0].toLowerCase(Locale.ROOT);
         switch (cmd) {
-            case "on" -> {
+            case "on", "full" -> {
                 if (!state.isGame()) return "no game running";
                 List<Res> wanted = new ArrayList<>();
                 for (int i = 1; i < args.length; i++) {
@@ -55,25 +55,27 @@ public class EconMod extends Mod {
                 if (wanted.isEmpty()) wanted = LiveAgent.DEFAULT_WANTED;
                 stop();
                 agent = new LiveAgent(team, wanted, 900);
+                // "full": also smelter module, titanium belts and the Foundation upgrade, planned under a 50 ms/decision budget
+                if (cmd.equals("full")) agent.full(true).anytime(50, 2000);
                 agent.start();
                 return agent.status();
             }
             case "off" -> { stop(); return "econ agent stopped"; }
             case "status" -> { return agent == null ? "econ agent: off" : agent.status(); }
-            default -> { return "usage: econ [on [copper lead sand coal titanium ...] | off | status]"; }
+            default -> { return "usage: econ [on|full [copper lead sand coal titanium ...] | off | status]"; }
         }
     }
 
     @Override
     public void registerServerCommands(CommandHandler handler) {
-        handler.register("econ", "[action] [items...]", "Autonomous economy agent: on, off, status.", args -> {
+        handler.register("econ", "[action] [items...]", "Autonomous economy agent: on, full, off, status.", args -> {
             Log.info(handle(flatten(args), state.rules.defaultTeam));
         });
     }
 
     @Override
     public void registerClientCommands(CommandHandler handler) {
-        handler.<Player>register("econ", "[action] [items...]", "Autonomous economy agent: on, off, status.", (args, player) -> {
+        handler.<Player>register("econ", "[action] [items...]", "Autonomous economy agent: on, full, off, status.", (args, player) -> {
             player.sendMessage(handle(flatten(args), player.team()));
         });
     }

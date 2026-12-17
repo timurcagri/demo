@@ -1,0 +1,11 @@
+== random instances: 60 (seed 12345), values are idle-value at horizon, higher is better
+beam-idle(64)   vs greedy      mean x1.041  median x1.002  min x0.720  max x1.413   win/tie/loss 30/14/16
+beam-rollout(32) vs greedy     mean x1.097  median x1.026  min x1.000  max x1.887   win/tie/loss 45/15/0
+beam-rollout(256) vs greedy    mean x1.105  median x1.037  min x1.000  max x1.908   win/tie/loss 45/15/0
+naive fixed order vs greedy    mean x0.315  median x0.283  min x0.094  max x0.686   win/tie/loss 0/0/60
+rollout(32) vs rollout(256)    mean x0.993  median x1.000  min x0.848  max x1.011   win/tie/loss 9/29/22
+plan time rollout(32): mean 620 ms, max 2962 ms; rollout(256): mean 4646 ms
+
+== exact-solver gap on small instances (3 sites, <=4 slots), 30 instances
+greedy  reaches 96.32% of the optimum on average (worst 25.58%)
+beam32  reaches 99.99% of the optimum on average (worst 99.74%)

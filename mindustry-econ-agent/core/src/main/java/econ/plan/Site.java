@@ -38,6 +38,8 @@ public final class Site {
      * this delay debited from the stock, which is exact once the delay has elapsed.
      */
     public final double[] latency;
+    /** conveyor cells newly needed by slot k (what a titanium upgrade has to replace). */
+    public final int[] tiles;
 
     /** rate[n][p]: lane throughput with n slots built, p of them pneumatic (the p richest), or -1 if illegal. */
     private final double[][] rateTab;
@@ -47,8 +49,19 @@ public final class Site {
     }
 
     public Site(int id, String name, Res item, int[] ore, int[][] extra, double dist, Crafter crafter, double beltCap, double[] latency) {
-        if (latency.length != ore.length) throw new IllegalArgumentException("latency per slot expected");
+        this(id, name, item, ore, extra, dist, crafter, beltCap, latency, copperOf(extra));
+    }
+
+    private static int[] copperOf(int[][] extra) {
+        int[] t = new int[extra.length];
+        for (int k = 0; k < t.length; k++) t[k] = extra[k][Res.COPPER.ordinal()];
+        return t;
+    }
+
+    public Site(int id, String name, Res item, int[] ore, int[][] extra, double dist, Crafter crafter, double beltCap, double[] latency, int[] tiles) {
+        if (latency.length != ore.length || tiles.length != ore.length) throw new IllegalArgumentException("per-slot arrays expected");
         this.latency = latency.clone();
+        this.tiles = tiles.clone();
         this.id = id;
         this.name = name;
         this.item = item;
@@ -76,7 +89,9 @@ public final class Site {
             if (k == 0 && crafter != null) for (int r = 0; r < Res.N; r++) c[r] += crafter.cost()[r];
             extra[k] = c;
         }
-        return new Site(id, name, item, ore, extra, dist, crafter, Catalog.CONVEYOR_THROUGHPUT, latency);
+        int[] tiles = new int[ore.length];
+        for (int k = 0; k < ore.length; k++) tiles[k] = tilesPerSlot + (k == 0 ? trunkTiles : 0);
+        return new Site(id, name, item, ore, extra, dist, crafter, Catalog.CONVEYOR_THROUGHPUT, latency, tiles);
     }
 
     public int slots() { return ore.length; }
@@ -107,9 +122,17 @@ public final class Site {
     public double laneRate(int n, int p) { return rateTab[n][p]; }
 
     /** Items/second leaving this site into the core, after belt cap and inline crafter. */
-    public double output(int n, int p) {
-        double flow = Math.min(beltCap, rateTab[n][p]);
+    public double output(int n, int p) { return output(n, p, 0); }
+
+    /** Same with the belt tier: 1 = titanium conveyor (raises the cap from {@code beltCap} to 11.25 items/s). */
+    public double output(int n, int p, int belt) {
+        double flow = Math.min(belt == 1 ? Math.max(beltCap, Catalog.TITANIUM_CONVEYOR_THROUGHPUT) : beltCap, rateTab[n][p]);
         return crafter == null ? flow : crafter.convert(flow);
+    }
+
+    /** Delivery latency of slot k: titanium belts move items {@link Catalog#TITANIUM_SPEEDUP}x faster. */
+    public double latency(int k, int belt) {
+        return belt == 0 ? latency[k] : Catalog.STARTUP_SECONDS + (latency[k] - Catalog.STARTUP_SECONDS) / Catalog.TITANIUM_SPEEDUP;
     }
 
     /** The resource the site delivers to the core. */
