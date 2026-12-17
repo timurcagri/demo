@@ -1,0 +1,10 @@
+{
+  "name": "economy-agent",
+  "displayName": "Economy Agent",
+  "author": "economy-agent contributors",
+  "main": "econ.mod.EconMod",
+  "java": true,
+  "version": "0.1",
+  "minGameVersion": "160",
+  "description": "An autonomous economy and logistics builder for Serpulo. Plans drill lanes, belt routes (junctions and bridges) and an investment order with a rollout-guided beam search over an exact event-driven economy model, then builds them with its own builder unit. Use the 'econ' command."
+}

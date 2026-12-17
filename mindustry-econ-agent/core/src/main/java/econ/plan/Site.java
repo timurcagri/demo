@@ -32,11 +32,23 @@ public final class Site {
     public final double beltCap;
     /** true when a mechanical drill can mine the item. */
     public final boolean mechOk;
+    /**
+     * latency[k]: seconds between slot k being finished and its first item reaching the core (drill warm-up
+     * plus belt travel). Income is modelled as starting at the finish time with the production it will lose to
+     * this delay debited from the stock, which is exact once the delay has elapsed.
+     */
+    public final double[] latency;
 
     /** rate[n][p]: lane throughput with n slots built, p of them pneumatic (the p richest), or -1 if illegal. */
     private final double[][] rateTab;
 
     public Site(int id, String name, Res item, int[] ore, int[][] extra, double dist, Crafter crafter, double beltCap) {
+        this(id, name, item, ore, extra, dist, crafter, beltCap, new double[ore.length]);
+    }
+
+    public Site(int id, String name, Res item, int[] ore, int[][] extra, double dist, Crafter crafter, double beltCap, double[] latency) {
+        if (latency.length != ore.length) throw new IllegalArgumentException("latency per slot expected");
+        this.latency = latency.clone();
         this.id = id;
         this.name = name;
         this.item = item;
@@ -55,14 +67,16 @@ public final class Site {
     /** Convenience: uniform belt cost per slot, trunk added to slot 0, crafter cost on slot 0. */
     public static Site simple(int id, String name, Res item, int[] ore, int trunkTiles, int tilesPerSlot, double dist, Crafter crafter) {
         int[][] extra = new int[ore.length][];
+        double[] latency = new double[ore.length];
         for (int k = 0; k < ore.length; k++) {
+            latency[k] = Catalog.deliveryLatency(trunkTiles + tilesPerSlot * (k + 1));
             int tiles = tilesPerSlot + (k == 0 ? trunkTiles : 0);
             int[] c = new int[Res.N];
             c[Res.COPPER.ordinal()] = tiles;
             if (k == 0 && crafter != null) for (int r = 0; r < Res.N; r++) c[r] += crafter.cost()[r];
             extra[k] = c;
         }
-        return new Site(id, name, item, ore, extra, dist, crafter, Catalog.CONVEYOR_THROUGHPUT);
+        return new Site(id, name, item, ore, extra, dist, crafter, Catalog.CONVEYOR_THROUGHPUT, latency);
     }
 
     public int slots() { return ore.length; }

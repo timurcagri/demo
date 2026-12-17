@@ -51,11 +51,20 @@ public final class Catalog {
     public static final int BRIDGE_RANGE = 4;
 
     /**
-     * Items per second a basic conveyor carries. Source says {@code displayedSpeed = 5}; the real
-     * figure is measured in the engine and fed back through {@link Calibration}.
+     * Items per second a basic conveyor carries. The source says {@code displayedSpeed = 5}; the engine
+     * harness measures 4.90 (Calibrate, E2), so the measured value is what the planner uses.
+     * Titanium conveyors measure 11.25 against a displayed 10.
      */
-    public static final double CONVEYOR_THROUGHPUT = 5.0;
-    public static final double TITANIUM_CONVEYOR_THROUGHPUT = 10.0;
+    public static final double CONVEYOR_THROUGHPUT = 4.9;
+
+    /** Seconds from a finished drill to its first item in the core, before any belt travel (engine measurement, Latency experiment). */
+    public static final double STARTUP_SECONDS = 3.6;
+    /** Extra seconds per belt tile between the drill and the core (same measurement: ~2.3 tiles/s). */
+    public static final double SECONDS_PER_BELT_TILE = 0.436;
+
+    /** Delay before a drill whose output travels {@code beltTiles} belt cells starts to feed the core. */
+    public static double deliveryLatency(int beltTiles) { return STARTUP_SECONDS + SECONDS_PER_BELT_TILE * beltTiles; }
+    public static final double TITANIUM_CONVEYOR_THROUGHPUT = 11.25;
 
     /** Inline crafter: consumes {@code in} items of {@code input} and makes {@code out} items per {@code craftTicks}. */
     public record Crafter(String block, int size, Res input, int in, Res output, int out, double craftTicks, int[] cost) {
@@ -77,8 +86,11 @@ public final class Catalog {
      * Empirical corrections measured in the real engine. All default to the values derived from the
      * source so the planner works without a calibration run.
      */
-    public record Calibration(double beltThroughput, double buildSeconds, double refund, double travelTilesPerSec) {
-        /** alpha: buildSpeed 0.5, speed 3 px/tick = 22.5 tiles/s, deconstruct refund 50%. */
-        public static final Calibration DEFAULT = new Calibration(CONVEYOR_THROUGHPUT, 1.0, 0.5, 22.5);
+    public record Calibration(double beltThroughput, double buildSeconds, double refund, double travelTilesPerSec, double buildRange) {
+        /**
+         * alpha: buildSpeed 0.5; flies 3 px/tick = 22.5 tiles/s; builds from up to 27.5 tiles away so short
+         * hops cost no flight time; replacing a drill in place refunds nothing (measured, Calibrate E4).
+         */
+        public static final Calibration DEFAULT = new Calibration(CONVEYOR_THROUGHPUT, 1.0, 0.0, 22.5, 27.5);
     }
 }

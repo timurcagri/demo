@@ -24,6 +24,12 @@ public final class Model {
     public final Calibration cal;
 
     /**
+     * Sites the executor gave up on (a build never completed: tile taken, unreachable...). Written by the
+     * game thread, read by the planner thread; a stale read only delays the effect by one decision.
+     */
+    public final boolean[] blocked;
+
+    /**
      * Like {@link #weights} but zero for resources no build action ever consumes (scrap, sand, titanium in
      * this catalogue). Growth-phase heuristics use it so they cannot sink the starting copper into a
      * resource that can never be spent again.
@@ -36,6 +42,7 @@ public final class Model {
         this.cap = cap;
         this.builderSpeed = builderSpeed;
         this.cal = cal;
+        this.blocked = new boolean[sites.length];
         boolean[] spendable = new boolean[Res.N];
         for (int r = 0; r < Res.N; r++) {
             if (Catalog.MECHANICAL.cost()[r] > 0 || Catalog.PNEUMATIC.cost()[r] > 0) spendable[r] = true;
@@ -109,6 +116,7 @@ public final class Model {
     }
 
     public boolean legal(State s, Action a) {
+        if (blocked[a.site()]) return false;
         Site site = sites[a.site()];
         return switch (a.kind()) {
             case DRILL -> s.n[a.site()] < site.slots();
@@ -130,7 +138,8 @@ public final class Model {
                 out[r] = (int) Math.max(0, pneu.cost()[r] - Math.floor(cal.refund() * mech.cost()[r]));
         }
         double ticks = Catalog.buildTicks(out, 1.0);
-        double secs = ticks / (60.0 * builderSpeed) * cal.buildSeconds() + site.dist / cal.travelTilesPerSec();
+        double flight = Math.max(0, site.dist - cal.buildRange()) / cal.travelTilesPerSec();
+        double secs = ticks / (60.0 * builderSpeed) * cal.buildSeconds() + flight;
         return Math.max(secs, Catalog.TICK);
     }
 
@@ -157,12 +166,24 @@ public final class Model {
         s.advanceTo(finish, cap);
         Site site = sites[a.site()];
         if (a.kind() == Action.Kind.DRILL) {
+            int n = s.n[a.site()], p = s.p[a.site()];
+            double before = site.output(n, p);
             s.n[a.site()]++;
             if (!site.mechOk) s.p[a.site()]++;
+            // the new slot's items reach the core only after its delivery latency: income is booked from the
+            // finish time, so take back what it will not have produced yet (stock may go below zero; that is
+            // the debt the model will repay, and it is exact once the latency has elapsed)
+            double gain = site.output(s.n[a.site()], s.p[a.site()]) - before;
+            s.stock[site.delivers().ordinal()] -= gain * site.latency[n];
         } else {
             s.p[a.site()]++;
         }
         refreshRates(s);
+    }
+
+    /** Seconds before {@code a} starts to deliver after it is built (upgrades act at once: the belt already flows). */
+    public double latencyOf(State s, Action a) {
+        return a.kind() == Action.Kind.DRILL ? sites[a.site()].latency[s.n[a.site()]] : 0;
     }
 
     /** Income value gained by performing {@code a}, O(1), under the given per-resource weights. */

@@ -39,6 +39,31 @@ class PlannerTest {
     }
 
     @Test
+    void deliveryLatencyIsBookedExactlyOnceItHasElapsed() {
+        // one copper drill with a 40-tile trunk: items start to arrive latency seconds after it is finished
+        Site cu = Site.simple(0, "cu", Res.COPPER, new int[]{4}, 40, 0, 5, null);
+        Model m = new Model(new Site[]{cu}, Model.effortWeights(), CAP, 0.5, Catalog.Calibration.DEFAULT);
+        double lat = Catalog.deliveryLatency(40);
+        assertEquals(lat, cu.latency[0], 1e-12);
+        assertTrue(lat > 20, "a 40-tile trunk takes a long time to fill");
+        State s = start(m, 100);
+        int[] buf = new int[Res.N];
+        State c = m.step(s, Action.drill(0), 1e9, buf);
+        double finish = c.t, rate = cu.output(1, 0);
+        double stockAtFinish = c.stock[Res.COPPER.ordinal()] + rate * lat;     // what the stock would be with instant delivery
+        for (double after : new double[]{lat, lat + 1, lat + 100}) {
+            State d = new State(c);
+            d.advanceTo(finish + after, CAP);
+            double truth = stockAtFinish + rate * (after - lat);       // nothing arrives before `lat`, then `rate`
+            assertEquals(truth, d.stock[Res.COPPER.ordinal()], 1e-9, "model stock after the delay elapsed");
+        }
+        State mid = new State(c);
+        mid.advanceTo(finish + lat / 2, CAP);
+        assertTrue(mid.stock[Res.COPPER.ordinal()] <= stockAtFinish + 1e-9, "inside the delay the model is conservative");
+        assertTrue(mid.stock[Res.COPPER.ordinal()] < stockAtFinish, "the delay really costs something");
+    }
+
+    @Test
     void pressConversionIsCapped() {
         // 2 coal -> 1 graphite per 90 ticks: at most 1.333 coal/s in, 0.667 graphite/s out
         assertEquals(0.5, Catalog.GRAPHITE_PRESS.convert(1.0), 1e-12);
@@ -72,17 +97,30 @@ class PlannerTest {
         boolean started = false;
         State shadow = s0;
         double finishAt = -1;
-        double[] rate = s0.rate.clone();
+        double[] rate = s0.rate.clone();                 // income actually flowing into the core
+        double[] structRate = s0.rate.clone();           // income the built structure will deliver once belts are full
+        java.util.List<double[]> pending = new java.util.ArrayList<>();   // {arrival time, resource, rate increase}
         for (double t = 0; t < 600; t += dt) {
             if (started && t >= finishAt) {
                 Planner.Step st = r.steps().get(next - 1);
+                int site = st.action().site();
+                double lat = m.latencyOf(m.initial(stock, toInt(n), toInt(p), t), st.action());
                 if (st.action().kind() == Action.Kind.DRILL) {
-                    n[st.action().site()]++;
-                    if (!m.sites[st.action().site()].mechOk) p[st.action().site()]++;
-                } else p[st.action().site()]++;
+                    n[site]++;
+                    if (!m.sites[site].mechOk) p[site]++;
+                } else p[site]++;
                 State tmp = m.initial(stock, toInt(n), toInt(p), t);
-                rate = tmp.rate.clone();
+                for (int i = 0; i < Res.N; i++) {
+                    double delta = tmp.rate[i] - structRate[i];
+                    if (Math.abs(delta) < 1e-15) continue;
+                    if (lat > 0) pending.add(new double[]{t + lat, i, delta}); else rate[i] += delta;
+                }
+                structRate = tmp.rate.clone();
                 started = false;
+            }
+            for (var it = pending.iterator(); it.hasNext(); ) {
+                double[] e = it.next();
+                if (t >= e[0]) { rate[(int) e[1]] += e[2]; it.remove(); }
             }
             if (!started && next < r.steps().size() && t >= r.steps().get(next).start()) {
                 Planner.Step st = r.steps().get(next);

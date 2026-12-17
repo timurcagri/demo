@@ -87,8 +87,9 @@ public final class Policies {
                 }
                 double costValue = 0;
                 for (int r = 0; r < Res.N; r++) costValue += m.weights[r] * cost[r];
-                if (gain * (horizon - (start + dur)) <= costValue) continue;      // never repays
-                double score = (start - s.t) + costValue / gain;
+                double lat = m.latencyOf(s, a);
+                if (gain * (horizon - (start + dur) - lat) <= costValue) continue;      // never repays
+                double score = (start - s.t) + lat + costValue / gain;
                 if (score < bestScore) {
                     bestScore = score; bestA = a; out[0] = start; out[1] = dur;
                     System.arraycopy(cost, 0, bestCost, 0, Res.N);

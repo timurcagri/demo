@@ -1,0 +1,25 @@
+// Mindustry integration: engine adapter, headless harness and the in-game mod entry point.
+// The Mindustry server jar (scripts/fetch-mindustry.sh) provides core + Arc and is compile-only.
+apply plugin: 'application'
+
+dependencies {
+    implementation project(':core')
+    compileOnly files("$rootDir/libs/server-release.jar")
+    runtimeOnly files("$rootDir/libs/server-release.jar")
+}
+
+application { mainClass = 'econ.mod.Probe' }
+
+tasks.named('run') {
+    workingDir = file("$rootDir/run")
+    doFirst { workingDir.mkdirs() }
+    jvmArgs '-Xmx3g'
+    if (project.hasProperty('main')) mainClass = project.property('main')
+}
+
+// A loadable Mindustry mod: our classes plus the planner library, no Mindustry classes.
+tasks.register('modJar', Jar) {
+    archiveBaseName = 'economy-agent'
+    from sourceSets.main.output
+    from project(':core').sourceSets.main.output
+}
