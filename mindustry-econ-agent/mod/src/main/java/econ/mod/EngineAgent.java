@@ -512,6 +512,9 @@ public final class EngineAgent {
         private double pendingSince, nextAsk, nextPoll;
         private boolean predictedPlanned;
 
+        /** What the builder is working on right now ("DRILL 3"), or "" when idle; for display. */
+        public synchronized String flight() { return inFlight.isEmpty() ? "" : flightKind + " " + flightSite; }
+
         public int builds, decisions, blockedSites;
         /** completed builds per {@link Action.Kind}, and a time-stamped log of them. */
         public final int[] byKind = new int[Action.Kind.values().length];
