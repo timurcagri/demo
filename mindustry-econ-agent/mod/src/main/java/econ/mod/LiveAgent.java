@@ -47,6 +47,7 @@ public final class LiveAgent {
     private Planner.Config template = new Planner.Config(0, 120, 32, true, 400);
     private java.util.function.DoubleUnaryOperator horizonAt;
     private EngineAgent.Options options = EngineAgent.Options.DRILLS_ONLY;
+    private EngineAgent.Latency latency = EngineAgent.Latency.THREAD;
     private EngineAgent.Template reserved;
     /** per-decision budget of the anytime planner in ms (0 = plain beam search from {@link #template}) and for the first decision. */
     private double anytimeMs = 0, anytimeFirstMs = 0;
@@ -71,6 +72,9 @@ public final class LiveAgent {
         options = on ? EngineAgent.Options.FULL : EngineAgent.Options.DRILLS_ONLY;
         return this;
     }
+
+    /** How planning time is charged to game time (default: a worker thread while the game keeps ticking, as in a live game). */
+    public LiveAgent latency(EngineAgent.Latency l) { this.latency = l; return this; }
 
     /** Switches to the finite-compute planner: {@code ms} per decision (warm-started), {@code firstMs} for the first one. */
     public LiveAgent anytime(double ms, double firstMs) {
@@ -127,7 +131,7 @@ public final class LiveAgent {
                     EngineAgent.Strategy strategy = anytimeMs > 0
                             ? new EngineAgent.AnytimeStrategy(anytimeMs, anytimeFirstMs, template.tail())
                             : EngineAgent.planner(template);
-                    driver = agent.new Driver(strategy, horizon, EngineAgent.Latency.THREAD, true);
+                    driver = agent.new Driver(strategy, horizon, latency, true);
                     phase = Phase.RUNNING;
                     message = layouts.size() + " drill fields planned";
                 } catch (Exception e) {
@@ -142,6 +146,15 @@ public final class LiveAgent {
             default -> {}
         }
     }
+
+    /** What the builder is working on right now ("DRILL 3"), or "" when idle; for on-screen display. */
+    public String flight() { return driver == null ? "" : driver.flight(); }
+
+    /** Completed builds so far. */
+    public int builds() { return driver == null ? 0 : driver.builds; }
+
+    /** Time-stamped log of completed builds (shared with the driver; read on the game thread). */
+    public List<String> events() { return driver == null ? List.of() : driver.events; }
 
     public String status() {
         StringBuilder sb = new StringBuilder(String.format(Locale.ROOT, "econ agent: %s (%s)", phase, message));

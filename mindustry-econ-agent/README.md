@@ -48,6 +48,8 @@ java -Xmx3g -cp $CP econ.mod.EngineFull sweep 3600                      # ... 3 
 java -Xmx3g -cp $CP econ.mod.Replay serpulo/facility32m 1500 4200 rec    # record an engine run (the server jar cannot render) ...
 python3 ../scripts/render_replay.py rec ../results/gameplay-facility32m.mp4 20   # ... and draw it (needs ffmpeg + Pillow)
 java -Xmx3g -cp $CP econ.mod.Replay serpulo/frontier 1800 4200 recf 50 2000   # same for Frontier -> results/gameplay-frontier.mp4
+# the REAL game: runs the mod inside the Mindustry desktop client (Xvfb + software OpenGL) and records what it draws
+scripts/record_ingame.sh serpulo/frontier 1800 results/ingame-frontier.mp4    # needs Xvfb, ffmpeg, Mesa; ~2 min wall for 1800 game-seconds
 # full-economy benchmark in the abstract model (12 random instances; ~15 min): value of the extras, quality vs compute,
 # closed-loop re-planning, gap to the exact optimum.  Output of one run: results/fullbench-12x2400.txt
 java -Xmx4g -cp ../core/build/classes/java/main econ.bench.FullBench 12 2400
@@ -246,6 +248,36 @@ Read honestly:
 so planning latency costs more game time than in a real game): `econ full` on Facility 32 M, 1800 s at 4x real time,
 mid-game start: value **23 035** vs 23 156 for the zero-latency benchmark (-0.5 %), 79 builds, 0 blocked, 404
 decisions, 22 s of planner CPU in total.
+
+### In-game footage (the real client)
+
+`results/ingame-frontier.mp4` and `results/ingame-facility32m.mp4` are recorded from the **real Mindustry v8 desktop
+client** (build 160.8, the actual renderer, HUD, builder beams and map), not from the schematic renderer behind
+`gameplay-*.mp4`. `econ.mod.AutoPlay` (inert unless `-Decon.autoplay=<map>` is set) loads the map, applies the same
+rules and mid-game start loadout as the headless benchmark, starts the `econ full` agent (`LiveAgent`, anytime planner
+at 50 ms/decision, 4200 s planning horizon) and reads every frame back from the GL back buffer into ffmpeg.
+
+What is and is not faithful:
+
+- The game itself is the real one: the agent places real build plans, its own `BuilderAI` unit builds them with the real
+  costs and beams, belts carry real items, and the core HUD (top) shows the real stock.
+- **Time-lapse.** The simulation is stepped by a fixed number of ticks per rendered frame, not in real time (software
+  OpenGL renders ~10 frames/s): 7 ticks/frame (HUD "x3.5" at 30 fps) while a build is in flight or the builder is
+  constructing, 301 ticks/frame (x150) while the agent waits for resources. A decision that goes in flight ends the fast
+  batch early so the next frame shows it at x3.5 (that is how the Foundation upgrade is visible).
+- **Planning costs zero game time** (`Latency.NONE`, the same as the headless benchmark and the schematic videos). In a
+  1x game a 50 ms plan is ~3 ticks, and the threaded path measured -0.5 % against this (section 2), but under a x150
+  time-lapse a worker thread's wall-clock latency would be inflated to many game seconds, so I did not use it.
+  Without the 4200 s horizon (`LiveAgent`'s default is `now + 900 s`) the first recording never built the Foundation.
+- Cosmetic edits: the map's own tutorial objectives and markers are cleared, the camera follows the builder (overview of
+  the whole base while idle), a text overlay (bottom left) shows game time, core tier and the current build, and the
+  mouse pointer is parked on the minimap so no hover tooltip appears. The dark patches are the map's solid rock (the
+  game draws deep walls black), not fog.
+- Recorded runs: Frontier module at 25.6 s, titanium belts at 20.2/51.6/59.4 s, Foundation at 1318.7 s, 82 builds, final
+  stock value 33 762 at 1800 s (the headless recording had 33 107 at 1770 s); Facility 32 M module at 33.9 s, titanium
+  belts from 65.2 s, Foundation at 1349.8 s. Event times differ by a few seconds between recordings of the same map (the
+  planner is wall-clock budgeted), and a run's final stock value dips right after the Foundation because it costs
+  3000 copper + 3000 lead + 2000 silicon.
 
 ### 3. Drills-only agent against baselines, real engine (re-run on the final code)
 

@@ -25,6 +25,7 @@ public class EconMod extends Mod {
     private LiveAgent agent;
 
     public EconMod() {
+        AutoPlay.install();                                   // inert unless -Decon.autoplay=<map> is set (used to record footage)
         Events.on(WorldLoadEvent.class, e -> stop());
         Events.run(Trigger.update, () -> {
             if (agent != null && state.isPlaying()) agent.update(Time.delta);
