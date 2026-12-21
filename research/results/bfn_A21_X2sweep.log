@@ -1,0 +1,8 @@
+{"group": "X2sweep", "task": "MOD3Z", "n_in": 1, "m": 2, "g": 6, "bits": 68, "method": "SAT", "seed": 0, "status": "sat", "ok": true, "conflicts": 735, "iters": 1, "secs": 0.37720346450805664}
+{"group": "X2sweep", "task": "MOD3Z", "n_in": 1, "m": 2, "g": 5, "bits": 55, "method": "SAT", "seed": 0, "status": "sat", "ok": true, "conflicts": 7412, "iters": 1, "secs": 0.4746894836425781}
+{"group": "X2sweep", "task": "MOD3Z", "n_in": 1, "m": 2, "g": 7, "bits": 80, "method": "SAT", "seed": 0, "status": "sat", "ok": true, "conflicts": 5392, "iters": 1, "secs": 0.12251400947570801}
+{"group": "X2sweep", "task": "MOD3Z", "n_in": 1, "m": 3, "g": 5, "bits": 64, "method": "SAT", "seed": 0, "status": "sat", "ok": true, "conflicts": 23759, "iters": 1, "secs": 0.3445112705230713}
+{"group": "X2sweep", "task": "MOD3Z", "n_in": 1, "m": 3, "g": 6, "bits": 76, "method": "SAT", "seed": 0, "status": "sat", "ok": true, "conflicts": 2898, "iters": 1, "secs": 0.09196162223815918}
+{"group": "X2sweep", "task": "MOD3Z", "n_in": 1, "m": 2, "g": 8, "bits": 92, "method": "SAT", "seed": 0, "status": "sat", "ok": true, "conflicts": 724, "iters": 1, "secs": 0.08184337615966797}
+{"group": "X2sweep", "task": "MOD3Z", "n_in": 1, "m": 3, "g": 7, "bits": 88, "method": "SAT", "seed": 0, "status": "sat", "ok": true, "conflicts": 2351, "iters": 1, "secs": 0.10358810424804688}
+{"group": "X2sweep", "task": "MOD3Z", "n_in": 1, "m": 3, "g": 4, "bits": 50, "method": "SAT", "seed": 0, "status": "unsat", "ok": false, "conflicts": 330015, "iters": 1, "secs": 9.159126281738281}

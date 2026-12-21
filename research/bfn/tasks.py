@@ -85,3 +85,14 @@ SEQ = {
 }
 for _k, _v in SEQ.items():
     SPECS[_k] = _v
+
+
+# ---- Part III (A21): k-tap window parity, y_t = x_t ^ x_{t-1} ^ ... ^ x_{t-k+1}; partial XOR of a proper subset of taps agrees with it exactly 50% ----
+def _shift_k(a, i):
+    p = np.zeros_like(a)
+    if i < a.shape[1]: p[:, i:] = a[:, :a.shape[1] - i]
+    return p
+def _par_k(k):
+    return _cum(lambda a: sum(_shift_k(a, i) for i in range(k)) % 2)
+for _k in range(2, 10):
+    SPECS[f"PAR{_k}"] = _par_k(_k)

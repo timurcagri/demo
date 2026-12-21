@@ -1,0 +1,4 @@
+{"task": "DIFF", "status": "found", "n": 5, "bits": 39, "loop": true, "prog": "r2=lut0110(r0,r2); IN r0; r0=lut0110(r2,r0); OUT r0; JNZ r3,0", "secs": 9.92663836479187}
+{"task": "CLK3", "status": "found", "n": 5, "bits": 39, "loop": true, "prog": "IN r3; r1=lut0001(r2,r1); r2=lut0001(r2,r1); OUT r1; JNZ r3,0", "secs": 8.876603603363037}
+{"task": "CLK2XOR", "status": "found", "n": 5, "bits": 39, "loop": true, "prog": "IN r2; r1=lut0110(r0,r2); OUT r1; r0=lut0101(r1,r0); JNZ r3,0", "secs": 8.7404203414917}
+{"task": "NEG1", "status": "found", "n": 5, "bits": 39, "loop": true, "prog": "IN r0; r2=lut1110(r2,r1); r1=lut0110(r2,r0); OUT r1; JNZ r3,0", "secs": 9.141310691833496}

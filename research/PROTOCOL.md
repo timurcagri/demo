@@ -357,3 +357,83 @@ Setup as in A15 (LSTM hidden 128 × 2 layers; causal transformer d=128 × 3 laye
 - **E2-c: false.** LSTM on ADD: 0 of 8 runs generalized with ≤ 64 training sequences; 0.94 and 1.00 with 128 (1,024 labelled ticks); 0.89/0.998 at 512 and 1.0/0.99 at 2,048. The SAT search used 109 labelled ticks (24 sequences) for ADD and SUB, 61 for 3a and 7a. So ≈ 10× the labelled ticks, not ≥ 100×.
 
 **A17 addendum 2:** PAIRXOR's natural ISA program (IN, IN, LUT, OUT, JNZ) is 4+4+12+4+7 = 31 bits, one bit over the 30-bit cap I introduced (deviation 1). The ISA-c miss on PAIRXOR is therefore a consequence of my cap reduction, not a result about the ISA; it was not rerun at 31 bits.
+
+---
+## A19 (Part III): what replaces brute force? Written BEFORE the S1/S2/S3 runs.
+
+**User's direction (mid-conversation):** brute force is why program search is called computationally too expensive and why people use deep learning; iterate on what to replace it with.
+
+**Where brute force stands (Part II, measured):** enumeration over bitstrings reaches about 35 bits (3.6×10¹⁰ programs); SAT reaches ~50–130 bits (cost ×10 per ~22 bits, Part I) versus ×10 per 3.3 bits for enumeration; the library closure grows ×4.7 per added call. So replacements already exist, and the question is how far each one reaches and why.
+
+**Hypothesis (from the Part I / Part II evidence, written before testing):** local search and gradients get their power from *partial credit* (a nearby wrong program scores nearly as well). XOR/parity/carry structure gives none: a wire that is a XOR of two of three inputs agrees with the XOR of all three only half the time, the same as chance, until the structure is complete. Constraint solving (CDCL) assigns credit logically over *all* examples at once and does not need partial credit. So: local search should fail exactly where the structure is XOR/carry-like; SAT should not.
+
+**S1 (network decoder, same bitstring programs as the brute-force runs; true (m,g) given to every method; test set 64 random sequences × 12 ticks = 768 output bits; final candidates verified exactly on exhaustive short + random long streams).** Tasks and sizes: RUNPAR (1,1), SEEN1 (1,1), DIFF (1,1), CLK3 (2,1), ALLONE (1,2), CLK2XOR (1,2), NEG1 (1,2), MOD4HI (2,3), MOD3Z (2,4), plus the multi-stream leaves ADD (1,5), SUB (1,5) and 3a (2,5). Methods: (BF) brute-force numbers from Part II; (HC) (1+1) bit-flip hill climbing on the code bits with random restarts after 20,000 non-improving evaluations, fitness = number of wrong output bits; (CD) coordinate descent with exact per-field resynthesis (for a random gate, evaluate every (pointer, pointer, truth table) option on the data and take the best; same for register-next and output pointers; restart after a full sweep without improvement); (SAT) the CEGIS solver from Part II. Budget: 5×10⁷ evaluations per run, 5 seeds. Cost unit for HC/CD/BF: one full evaluation of a candidate program on the test set; SAT reports conflicts and seconds.
+- S1-a: HC succeeds (≥ 4 of 5 seeds) on RUNPAR, SEEN1, DIFF and CLK3, and succeeds in ≤ 1 of 5 seeds on at least 3 of {MOD4HI, MOD3Z, ADD, SUB, 3a}. Falsifier: HC succeeds on ≥ 3 of those 5 tasks.
+- S1-b: CD uses ≥ 10× fewer evaluations than HC on the tasks both solve, and still fails (≤ 1 of 5 seeds) on ADD and SUB. Falsifier: CD solves ADD or SUB in ≥ 3 of 5 seeds.
+- S1-c: SAT solves all 12 tasks (including MOD3Z, which brute force did not find within 37 bits) within 10⁶ conflicts each. Falsifier: any task unsolved.
+- S1-d (the claim behind the hypothesis): fitness landscape check on ADD at the true program: the 5-gate adder's sum output with its XOR gate swapped for a partial structure (e.g. only a⊕b, without the carry) agrees with the target on 50% ± 3% of output bits, i.e. no partial credit. Falsifier: ≥ 60%.
+
+**S2 (user's JNZ machine code, SMT instead of enumeration).** Encode a program of n instructions (n = 4..8) as symbolic fields, unroll execution on 12 training sequences of length 6 for ≤ 40 steps each, with the same semantics as `isa.py`, and solve with z3; verify results with the reference interpreter. Tasks: the 12 from A16. Wall-clock cap 10 minutes per task.
+- S2-a: z3 finds the known programs (RUNPAR, SEEN1, ALLONE, DOUBLE, DROPODD) each in < 60 s, finds PAIRXOR (31 bits, which enumeration could not reach under the 30-bit cap), and finds ≥ 2 of {DIFF, CLK3, CLK2XOR, NEG1, MOD3Z, MOD4HI}. Falsifier: z3 fails PAIRXOR within 10 minutes.
+- S2-b: solve time grows by ≥ ×5 per added instruction.
+
+**S3 (knowledge store = memoized semantics).** Enumerate every program of the network classes (1,1), (1,2), (2,2), (1,3) with n_in = 1, record the number of *distinct behaviours* on a fixed test suite. Prediction: distinct behaviours ≤ 5% of programs for (1,3), so a store indexed by behaviour needs a small fraction of the memory and answers any task in the class by lookup. Falsifier: > 25%.
+
+---
+## A20 (Part III): S1 results (run after A19; code `bfn/search_local.py`, `bfn/run_S1.py`, `bfn/analyze_S1.py`, `bfn/landscape.py`; raw `results/bfn_S1.jsonl`, `results/bfn_S1d_landscape.json`)
+
+Run exactly as in A19 (64 random sequences × 12 ticks per seed, true (m,g), 5 seeds, 5×10⁷-evaluation budget for HC/CD, 10⁶-conflict budget for SAT, exact verification of every reported success on exhaustive + random streams; zero false positives). Cost: HC/CD in evaluations (≈0.7 µs each for g=4), SAT in conflicts.
+
+| task | (m,g) | bits | HC ok / median evals | CD ok / median evals | SAT ok / median conflicts |
+|---|---|---|---|---|---|
+| RUNPAR | (1,1) | 10 | 5/5, 59 | 5/5, 89 | 5/5, 0 |
+| SEEN1 | (1,1) | 10 | 5/5, 119 | 5/5, 88 | 5/5, 0 |
+| DIFF | (1,1) | 10 | 5/5, 59 | 5/5, 70 | 5/5, 0 |
+| CLK3 | (2,1) | 14 | 5/5, 5,969 | 5/5, 1,392 | 5/5, 11 |
+| ALLONE | (1,2) | 18 | 5/5, 783 | 5/5, 504 | 5/5, 40 |
+| CLK2XOR | (1,2) | 18 | 5/5, 131 | 5/5, 270 | 5/5, 0 |
+| NEG1 | (1,2) | 18 | 5/5, 351 | 5/5, 1,449 | 5/5, 3 |
+| MOD4HI | (2,3) | 35 | 5/5, 157,124 | 5/5, 159,455 | 5/5, 631 |
+| MOD3Z | (2,4) | 45 | 0/5 | 0/5 | 0/5 (**UNSAT**, proved in 57k–77k conflicts, ≈1 s) |
+| ADD | (1,5) | 52 | 5/5, 26,151 (7,236–63,276) | 5/5, 1,536,366 | 5/5, 3,268 |
+| SUB | (1,5) | 52 | 5/5, 82,013 | 5/5, 261,744 | 5/5, 3,286 |
+| 3a (T3) | (2,5) | 55 | 5/5, 29,685 | 5/5, 172,411 | 5/5, 826 |
+
+**Verdicts on A19 (stated against the pre-registered falsifiers):**
+- S1-a **FALSIFIED.** HC solved 4 of the 5 listed hard tasks (MOD4HI, ADD, SUB, 3a; all 5/5 seeds). The falsifier was "≥3 of those 5". The easy-task clause held (5/5 on RUNPAR, SEEN1, DIFF, CLK3). My hypothesis that XOR/carry structure leaves local search without credit is wrong for these tasks at these sizes.
+- S1-b **FALSIFIED.** CD solved ADD and SUB in 5/5 seeds, and CD used *more* evaluations than HC (ADD 59×, SUB 3.2×, 3a 5.8×), not ≥10× fewer. Exact per-slot resynthesis is a worse use of evaluations than blind bit flips here.
+- S1-c **FAILED as written, for a reason that is my error, not the solver's.** MOD3Z at (m,g) = (2,4) is infeasible: SAT proved UNSAT (all five seeds; the proof uses a subset of the examples, so it is sound for the full spec). The other 11 tasks were solved by SAT within ≤ 6,509 conflicts. Consequence: MOD3Z's minimal size is unknown (> (2,4)); handled in A21. Note what this shows: SAT can also *prove that a size is too small*; HC and CD cannot (they simply fail).
+- S1-d **band missed, falsifier not met.** The partial structure a⊕b (no carry) agrees with a+b on 58.4% of output bits over 12 ticks (not 50%±3%): it is 100% at tick 0, 74.8% at tick 1, and 50% from about tick 7. My band ignored the start-up transient. It is below the 60% falsifier. Post-hoc extra (not pre-registered; `bfn_S1d_landscape.json`): flipping any single code bit of a found adder gives mean output error 29.6% (random programs: 50.0%); 13.5% of the 52 single-bit neighbours are still exactly correct (neutral), and none lies between 0 and 10% error. Same pattern for SUB, 3a, MOD4HI.
+
+**What this changes.** Part II treated enumeration as the baseline and SAT as the only escape (A19 hypothesis: no other method reaches XOR/carry structure). That was wrong: a plain (1+1) bit-flip hill climber finds a verified 52-bit adder in a median 2.6×10⁴ evaluations out of 4.5×10¹⁵ programs. A plausible mechanism (untested): flipping one truth-table bit changes a gate's output on only the rows where its inputs take that combination, so the error changes by a fraction of the test set; and neutral mutations are abundant. **Not yet known** (and tested in A21): (1) how much of this is the search and how much is that the solution density of this program space is high (random-sampling control); (2) whether it scales with program size; (3) whether a genuinely credit-free task (k-tap parity) defeats it; (4) whether exact (m,g) matters; (5) tasks that defeated flat SAT in Part II (T13, LIN32, ADD3, ADD4, DOT35, MUXAS).
+
+---
+## A21 (Part III): five follow-ups after the S1 surprise. Written BEFORE any of them was run.
+
+Code added before running (all additive): `bfn/search_local.py` gets array-coded HC `hc_arr` (same rule as `hc_run`, codes wider than 62 bits), random-sampling control `rs_arr`; `bfn/tasks.py` gets `PAR2..PAR9` (k-tap window parity y_t = x_t ⊕ … ⊕ x_{t-k+1}; PAR2 = DIFF, checked against the spec; a proper subset of taps agrees with the full parity exactly 50% of the time, so this family has no partial credit by construction). Same protocol as A19 (64 sequences × 12 ticks, 5 seeds, 5×10⁷-evaluation budget, exact verification, SAT budget 10⁶ conflicts unless stated). S1 above already killed my "no partial credit for XOR" claim for adders; PAR_k is the cleaner test of it.
+
+- **X1 random-sampling control (RS)** on ALLONE (18 bits), CLK3 (14), MOD4HI (35), ADD, SUB, 3a (52–55), 5×10⁷ uniform random codes per seed. Prediction: RS 5/5 on ALLONE and CLK3; ≤ 1/5 on MOD4HI; 0/5 on ADD, SUB, 3a. Falsifier: RS solves ADD or SUB in ≥ 3/5 seeds (then HC's success on S1 is just a high density of solutions, not search).
+- **X2 MOD3Z size** (A20 showed (2,4) is UNSAT). SAT sweep over m ∈ {2,3}, g ∈ 4…8 (2×10⁶-conflict budget each), then HC and CD at the smallest feasible size (5 seeds). Prediction: smallest feasible has m = 2 and g ≤ 6; HC median cost at that size is ≥ 10× its MOD4HI cost (157,124). Falsifier of the second part: HC median < 10× that.
+- **X3 PAR_k, k = 3…7, size (m,g) = (k−1, k−1)** (shift register of k−1 registers + k−1 XOR gates; 94 bits at k=7), HC (array) / CD / SAT, 5 seeds each.
+  - X3-a: HC median cost at PAR6 ≥ 500× its cost at PAR3, and HC solves PAR7 in ≤ 1/5 seeds. Falsifier: HC solves PAR7 in ≥ 3/5 seeds.
+  - X3-b: SAT solves every PAR3…PAR7 in 5/5 seeds within 10⁶ conflicts. Falsifier: any task < 5/5.
+  - X3-c: CD solves PAR6 and PAR7 in ≤ 1/5 seeds each.
+- **X4 the Part II task set at the oracle sizes of `run_E1_flat.py` (REF), HC array.** Tasks (n_in,m,g): T5 (1,3,5), T6 (1,3,5), T7 (1,4,5), T9 (1,4,5), T10 (1,4,5), T15 (1,5,5), LIN21 (2,2,5), CARRY (2,1,4), BORROW (2,1,4) — all solved by flat SAT in Part II — and T13 (1,5,10), LIN32 (2,4,10), ADD3 (3,2,10), ADD4 (4,3,15), DOT35 (2,6,15), MUXAS (3,2,13) — all exhausted 2×10⁶ conflicts of flat SAT in Part II (T3mB (2,3,10) was solved by SAT with 230,059 conflicts and is added as a seventh "hard" one).
+  - X4-a: HC solves ≥ 6 of the 9 SAT-solved tasks in ≥ 3/5 seeds.
+  - X4-b: HC solves ≥ 2 of the 6 SAT-exhausted tasks in ≥ 1/5 seeds. Falsifier: 0 of 6 (then local search gives no reach beyond flat SAT).
+- **X5 size slack: ADD with oversized (m,g) = (2,6), (3,8), (4,10)**, HC array. Prediction: median cost within [0.3×, 5×] of the exact-size cost (26,151) at each size, and 5/5 solved. Falsifier: any size ≥ 10× or < 5/5. Also a sanity check of the array implementation: HC-array at exact (1,5) has median within 3× of 26,151.
+- What would tell me search is the wrong direction: X1 falsifier, or X3-a falsifier together with X4-b falsifier.
+
+---
+## A22 (Part III): transient-free control for HC. Written BEFORE it was run, AFTER I had seen X1, X2, X3, X5 and part of X4 (so this is a post-hoc mechanism test, not a prediction made blind).
+
+**Why.** A21's X3 refuted my "no partial credit" claim for PAR_k: HC solved PAR7 (96 bits) in 5/5 seeds. But PAR_k is not credit-free in *my training data*: the first k−1 ticks of each stream have a short window (registers start at 0), so y_t = x_0 ⊕ … ⊕ x_t for t < k−1, i.e. the stream itself contains PAR_1, PAR_2, …, PAR_k as an implicit curriculum. A partial program that XORs the first j taps is exactly right on tick j−1. ADD also has a start-up transient (a⊕b is 100% right at tick 0, 75% at tick 1, 50% from tick ~7).
+**Control.** Run each stream for 20 ticks and score only ticks 8…19 (12 scored ticks × 64 sequences = the same 768 labelled bits). Verification still exact on full streams (a program fitting the scored ticks but wrong in the transient counts as a false positive and the search continues; false positives are logged). Code: `bfn/search_local_b.py`, `bfn/run_A22.py`. HC array, 5 seeds, 5×10⁷ budget, tasks PAR5 (4,4), PAR6 (5,5), PAR7 (6,6), ADD (1,5), MOD4HI (2,3).
+**Prediction.** If the transient curriculum explains HC's PAR_k success, median HC cost on PAR6 and PAR7 rises ≥ 5× against the T=12 numbers of X3 (1,259,297 and 323,627) or HC fails (≤ 2/5). ADD changes by < 3×. Falsifier of the curriculum explanation: PAR6 and PAR7 both stay within 3× of their T=12 cost (then the mechanism is something else: solution density or neutral drift, not curriculum).
+
+---
+## A23 (Part III): iterating on the hill climber. Written BEFORE it was run, after seeing X1–X3, X5 and X4 for every task except the last three (ADD4, DOT35, MUXAS).
+
+**Why this lever.** X4 showed HC's cost grows with program size and that ADD3 (124 bits) was solved in only 1/5 seeds; HC's only free parameter is the restart patience (20,000 non-improving evaluations, an unexamined choice from A19). Restarts discard progress; no restarts risk being stuck on a plateau. This is the cheapest tuning of the replacement, and the place where I expect the largest gain.
+**Design.** `run_S1x.py --patience P`: P ∈ {2,000; 20,000; 200,000; 2,000,000} on T13 (5,10), LIN32 (4,10), ADD3 (2,10), PAR6 (5,5), MOD3Z (2,5); 5 seeds, 5×10⁷ evaluations. (The P = 20,000 numbers for T13, LIN32, ADD3, PAR6 are X3/X4's; the others are new, MOD3Z at its smallest feasible size.)
+**Prediction.** (a) At P = 200,000, median cost on T13 and LIN32 is ≥ 2× lower than at P = 20,000, and ADD3 is solved in ≥ 3/5 seeds. (b) At P = 2,000, LIN32 costs ≥ 2× more than at P = 20,000 (or fails). Falsifier: P = 20,000 is within 2× of the best patience on both T13 and LIN32 (then the restart policy is not the lever and this tuning stops).

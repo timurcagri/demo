@@ -1,0 +1,180 @@
+{"task": "ADD", "n_in": 2, "m": 1, "g": 5, "bits": 52, "method": "HC", "seed": 0, "status": "found", "ok": true, "evals": 26151, "restarts": 1, "false_pos": 0, "secs": 0.3331613540649414}
+{"task": "ADD", "n_in": 2, "m": 1, "g": 5, "bits": 52, "method": "HC", "seed": 4, "status": "found", "ok": true, "evals": 7236, "restarts": 1, "false_pos": 0, "secs": 0.018866539001464844}
+{"task": "ADD", "n_in": 2, "m": 1, "g": 5, "bits": 52, "method": "HC", "seed": 1, "status": "found", "ok": true, "evals": 22451, "restarts": 1, "false_pos": 0, "secs": 0.36367177963256836}
+{"task": "ADD", "n_in": 2, "m": 1, "g": 5, "bits": 52, "method": "HC", "seed": 2, "status": "found", "ok": true, "evals": 45718, "restarts": 2, "false_pos": 0, "secs": 0.37882566452026367}
+{"task": "ADD", "n_in": 2, "m": 1, "g": 5, "bits": 52, "method": "HC", "seed": 3, "status": "found", "ok": true, "evals": 63276, "restarts": 3, "false_pos": 0, "secs": 0.38564300537109375}
+{"task": "ADD", "n_in": 2, "m": 1, "g": 5, "bits": 52, "method": "CD", "seed": 0, "status": "found", "ok": true, "evals": 465362, "restarts": 186, "false_pos": 0, "secs": 0.1102149486541748}
+{"task": "ADD", "n_in": 2, "m": 1, "g": 5, "bits": 52, "method": "CD", "seed": 2, "status": "found", "ok": true, "evals": 538667, "restarts": 227, "false_pos": 0, "secs": 0.12795209884643555}
+{"task": "ALLONE", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "HC", "seed": 0, "status": "found", "ok": true, "evals": 8, "restarts": 1, "false_pos": 0, "secs": 0.015369176864624023}
+{"task": "ALLONE", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "HC", "seed": 1, "status": "found", "ok": true, "evals": 866, "restarts": 1, "false_pos": 0, "secs": 0.01667022705078125}
+{"task": "ALLONE", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "HC", "seed": 2, "status": "found", "ok": true, "evals": 724, "restarts": 1, "false_pos": 0, "secs": 0.02524709701538086}
+{"task": "ALLONE", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "HC", "seed": 3, "status": "found", "ok": true, "evals": 783, "restarts": 1, "false_pos": 0, "secs": 0.016876935958862305}
+{"task": "ALLONE", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "HC", "seed": 4, "status": "found", "ok": true, "evals": 895, "restarts": 1, "false_pos": 0, "secs": 0.01674795150756836}
+{"task": "ALLONE", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "CD", "seed": 0, "status": "found", "ok": true, "evals": 339, "restarts": 3, "false_pos": 0, "secs": 0.01586174964904785}
+{"task": "ALLONE", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "CD", "seed": 1, "status": "found", "ok": true, "evals": 750, "restarts": 6, "false_pos": 0, "secs": 0.01591801643371582}
+{"task": "ALLONE", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "CD", "seed": 2, "status": "found", "ok": true, "evals": 69, "restarts": 1, "false_pos": 0, "secs": 0.015981674194335938}
+{"task": "ALLONE", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "CD", "seed": 3, "status": "found", "ok": true, "evals": 1739, "restarts": 11, "false_pos": 0, "secs": 0.015997648239135742}
+{"task": "ALLONE", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "CD", "seed": 4, "status": "found", "ok": true, "evals": 504, "restarts": 4, "false_pos": 0, "secs": 0.015587329864501953}
+{"task": "CLK2XOR", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "HC", "seed": 0, "status": "found", "ok": true, "evals": 131, "restarts": 1, "false_pos": 0, "secs": 0.011761665344238281}
+{"task": "ADD", "n_in": 2, "m": 1, "g": 5, "bits": 52, "method": "CD", "seed": 1, "status": "found", "ok": true, "evals": 1536366, "restarts": 622, "false_pos": 0, "secs": 0.33527088165283203}
+{"task": "CLK2XOR", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "HC", "seed": 1, "status": "found", "ok": true, "evals": 227, "restarts": 1, "false_pos": 0, "secs": 0.009983539581298828}
+{"task": "CLK2XOR", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "HC", "seed": 2, "status": "found", "ok": true, "evals": 219, "restarts": 1, "false_pos": 0, "secs": 0.012490510940551758}
+{"task": "CLK2XOR", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "HC", "seed": 3, "status": "found", "ok": true, "evals": 53, "restarts": 1, "false_pos": 0, "secs": 0.009859800338745117}
+{"task": "CLK2XOR", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "HC", "seed": 4, "status": "found", "ok": true, "evals": 81, "restarts": 1, "false_pos": 0, "secs": 0.013691425323486328}
+{"task": "CLK2XOR", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "CD", "seed": 0, "status": "found", "ok": true, "evals": 740, "restarts": 4, "false_pos": 0, "secs": 0.009607315063476562}
+{"task": "CLK2XOR", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "CD", "seed": 2, "status": "found", "ok": true, "evals": 1159, "restarts": 7, "false_pos": 0, "secs": 0.009919166564941406}
+{"task": "CLK2XOR", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "CD", "seed": 1, "status": "found", "ok": true, "evals": 57, "restarts": 1, "false_pos": 0, "secs": 0.012406587600708008}
+{"task": "CLK2XOR", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "CD", "seed": 4, "status": "found", "ok": true, "evals": 270, "restarts": 2, "false_pos": 0, "secs": 0.010425090789794922}
+{"task": "CLK2XOR", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "CD", "seed": 3, "status": "found", "ok": true, "evals": 93, "restarts": 1, "false_pos": 0, "secs": 0.012160062789916992}
+{"task": "CLK3", "n_in": 1, "m": 2, "g": 1, "bits": 14, "method": "HC", "seed": 0, "status": "found", "ok": true, "evals": 1078, "restarts": 1, "false_pos": 0, "secs": 0.007367610931396484}
+{"task": "ADD", "n_in": 2, "m": 1, "g": 5, "bits": 52, "method": "CD", "seed": 3, "status": "found", "ok": true, "evals": 1650548, "restarts": 676, "false_pos": 0, "secs": 0.3795502185821533}
+{"task": "CLK3", "n_in": 1, "m": 2, "g": 1, "bits": 14, "method": "HC", "seed": 1, "status": "found", "ok": true, "evals": 5969, "restarts": 1, "false_pos": 0, "secs": 0.009036540985107422}
+{"task": "CLK3", "n_in": 1, "m": 2, "g": 1, "bits": 14, "method": "HC", "seed": 4, "status": "found", "ok": true, "evals": 915, "restarts": 1, "false_pos": 0, "secs": 0.00844430923461914}
+{"task": "CLK3", "n_in": 1, "m": 2, "g": 1, "bits": 14, "method": "HC", "seed": 3, "status": "found", "ok": true, "evals": 6476, "restarts": 1, "false_pos": 0, "secs": 0.008785247802734375}
+{"task": "CLK3", "n_in": 1, "m": 2, "g": 1, "bits": 14, "method": "HC", "seed": 2, "status": "found", "ok": true, "evals": 6110, "restarts": 1, "false_pos": 0, "secs": 0.010632753372192383}
+{"task": "CLK3", "n_in": 1, "m": 2, "g": 1, "bits": 14, "method": "CD", "seed": 0, "status": "found", "ok": true, "evals": 845, "restarts": 9, "false_pos": 0, "secs": 0.00815725326538086}
+{"task": "CLK3", "n_in": 1, "m": 2, "g": 1, "bits": 14, "method": "CD", "seed": 1, "status": "found", "ok": true, "evals": 1392, "restarts": 12, "false_pos": 0, "secs": 0.008777379989624023}
+{"task": "CLK3", "n_in": 1, "m": 2, "g": 1, "bits": 14, "method": "CD", "seed": 2, "status": "found", "ok": true, "evals": 1989, "restarts": 21, "false_pos": 0, "secs": 0.009030342102050781}
+{"task": "CLK3", "n_in": 1, "m": 2, "g": 1, "bits": 14, "method": "CD", "seed": 3, "status": "found", "ok": true, "evals": 1453, "restarts": 13, "false_pos": 0, "secs": 0.008365154266357422}
+{"task": "CLK3", "n_in": 1, "m": 2, "g": 1, "bits": 14, "method": "CD", "seed": 4, "status": "found", "ok": true, "evals": 239, "restarts": 3, "false_pos": 0, "secs": 0.009002208709716797}
+{"task": "DIFF", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "HC", "seed": 0, "status": "found", "ok": true, "evals": 31, "restarts": 1, "false_pos": 0, "secs": 0.014972925186157227}
+{"task": "DIFF", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "HC", "seed": 1, "status": "found", "ok": true, "evals": 112, "restarts": 1, "false_pos": 0, "secs": 0.013551950454711914}
+{"task": "DIFF", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "HC", "seed": 2, "status": "found", "ok": true, "evals": 42, "restarts": 1, "false_pos": 0, "secs": 0.013183116912841797}
+{"task": "DIFF", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "HC", "seed": 3, "status": "found", "ok": true, "evals": 59, "restarts": 1, "false_pos": 0, "secs": 0.013982772827148438}
+{"task": "DIFF", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "HC", "seed": 4, "status": "found", "ok": true, "evals": 59, "restarts": 1, "false_pos": 0, "secs": 0.011466026306152344}
+{"task": "DIFF", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "CD", "seed": 0, "status": "found", "ok": true, "evals": 114, "restarts": 4, "false_pos": 0, "secs": 0.01140594482421875}
+{"task": "DIFF", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "CD", "seed": 1, "status": "found", "ok": true, "evals": 84, "restarts": 2, "false_pos": 0, "secs": 0.012912273406982422}
+{"task": "DIFF", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "CD", "seed": 3, "status": "found", "ok": true, "evals": 42, "restarts": 1, "false_pos": 0, "secs": 0.011065959930419922}
+{"task": "DIFF", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "CD", "seed": 2, "status": "found", "ok": true, "evals": 70, "restarts": 4, "false_pos": 0, "secs": 0.013035058975219727}
+{"task": "DIFF", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "CD", "seed": 4, "status": "found", "ok": true, "evals": 46, "restarts": 2, "false_pos": 0, "secs": 0.01925826072692871}
+{"task": "ADD", "n_in": 2, "m": 1, "g": 5, "bits": 52, "method": "CD", "seed": 4, "status": "found", "ok": true, "evals": 6049494, "restarts": 2334, "false_pos": 0, "secs": 1.213003396987915}
+{"task": "MOD3Z", "n_in": 1, "m": 2, "g": 4, "bits": 45, "method": "HC", "seed": 0, "status": "budget", "ok": false, "evals": 50000000, "restarts": 1695, "false_pos": 0, "secs": 35.67062473297119}
+{"task": "MOD3Z", "n_in": 1, "m": 2, "g": 4, "bits": 45, "method": "HC", "seed": 1, "status": "budget", "ok": false, "evals": 50000000, "restarts": 1695, "false_pos": 0, "secs": 35.86277890205383}
+{"task": "MOD3Z", "n_in": 1, "m": 2, "g": 4, "bits": 45, "method": "HC", "seed": 2, "status": "budget", "ok": false, "evals": 50000000, "restarts": 1765, "false_pos": 0, "secs": 36.02693748474121}
+{"task": "MOD3Z", "n_in": 1, "m": 2, "g": 4, "bits": 45, "method": "HC", "seed": 3, "status": "budget", "ok": false, "evals": 50000000, "restarts": 1698, "false_pos": 0, "secs": 35.71907591819763}
+{"task": "MOD3Z", "n_in": 1, "m": 2, "g": 4, "bits": 45, "method": "CD", "seed": 0, "status": "budget", "ok": false, "evals": 50000101, "restarts": 40541, "false_pos": 0, "secs": 9.281235218048096}
+{"task": "MOD3Z", "n_in": 1, "m": 2, "g": 4, "bits": 45, "method": "CD", "seed": 1, "status": "budget", "ok": false, "evals": 50000043, "restarts": 44054, "false_pos": 0, "secs": 9.417609214782715}
+{"task": "MOD3Z", "n_in": 1, "m": 2, "g": 4, "bits": 45, "method": "CD", "seed": 2, "status": "budget", "ok": false, "evals": 50000144, "restarts": 41714, "false_pos": 0, "secs": 9.188102006912231}
+{"task": "MOD4HI", "n_in": 1, "m": 2, "g": 3, "bits": 35, "method": "HC", "seed": 0, "status": "found", "ok": true, "evals": 77173, "restarts": 3, "false_pos": 0, "secs": 0.06453132629394531}
+{"task": "MOD4HI", "n_in": 1, "m": 2, "g": 3, "bits": 35, "method": "HC", "seed": 1, "status": "found", "ok": true, "evals": 532962, "restarts": 23, "false_pos": 0, "secs": 0.3281071186065674}
+{"task": "MOD4HI", "n_in": 1, "m": 2, "g": 3, "bits": 35, "method": "HC", "seed": 2, "status": "found", "ok": true, "evals": 400042, "restarts": 14, "false_pos": 0, "secs": 0.2510247230529785}
+{"task": "MOD4HI", "n_in": 1, "m": 2, "g": 3, "bits": 35, "method": "HC", "seed": 3, "status": "found", "ok": true, "evals": 157124, "restarts": 6, "false_pos": 0, "secs": 0.11107254028320312}
+{"task": "MOD4HI", "n_in": 1, "m": 2, "g": 3, "bits": 35, "method": "HC", "seed": 4, "status": "found", "ok": true, "evals": 128073, "restarts": 5, "false_pos": 0, "secs": 0.09489703178405762}
+{"task": "MOD4HI", "n_in": 1, "m": 2, "g": 3, "bits": 35, "method": "CD", "seed": 0, "status": "found", "ok": true, "evals": 523912, "restarts": 662, "false_pos": 0, "secs": 0.10534882545471191}
+{"task": "MOD4HI", "n_in": 1, "m": 2, "g": 3, "bits": 35, "method": "CD", "seed": 1, "status": "found", "ok": true, "evals": 254835, "restarts": 289, "false_pos": 0, "secs": 0.06150245666503906}
+{"task": "MOD4HI", "n_in": 1, "m": 2, "g": 3, "bits": 35, "method": "CD", "seed": 2, "status": "found", "ok": true, "evals": 159455, "restarts": 221, "false_pos": 0, "secs": 0.04708075523376465}
+{"task": "MOD4HI", "n_in": 1, "m": 2, "g": 3, "bits": 35, "method": "CD", "seed": 3, "status": "found", "ok": true, "evals": 133468, "restarts": 160, "false_pos": 0, "secs": 0.04346299171447754}
+{"task": "MOD4HI", "n_in": 1, "m": 2, "g": 3, "bits": 35, "method": "CD", "seed": 4, "status": "found", "ok": true, "evals": 24762, "restarts": 28, "false_pos": 0, "secs": 0.024730443954467773}
+{"task": "NEG1", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "HC", "seed": 0, "status": "found", "ok": true, "evals": 738, "restarts": 1, "false_pos": 0, "secs": 0.016342639923095703}
+{"task": "NEG1", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "HC", "seed": 1, "status": "found", "ok": true, "evals": 731, "restarts": 1, "false_pos": 0, "secs": 0.013876914978027344}
+{"task": "NEG1", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "HC", "seed": 2, "status": "found", "ok": true, "evals": 351, "restarts": 1, "false_pos": 0, "secs": 0.013225078582763672}
+{"task": "NEG1", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "HC", "seed": 3, "status": "found", "ok": true, "evals": 243, "restarts": 1, "false_pos": 0, "secs": 0.013066291809082031}
+{"task": "NEG1", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "HC", "seed": 4, "status": "found", "ok": true, "evals": 261, "restarts": 1, "false_pos": 0, "secs": 0.012800931930541992}
+{"task": "NEG1", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "CD", "seed": 0, "status": "found", "ok": true, "evals": 435, "restarts": 3, "false_pos": 0, "secs": 0.012964248657226562}
+{"task": "NEG1", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "CD", "seed": 1, "status": "found", "ok": true, "evals": 354, "restarts": 2, "false_pos": 0, "secs": 0.012929201126098633}
+{"task": "NEG1", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "CD", "seed": 2, "status": "found", "ok": true, "evals": 2533, "restarts": 17, "false_pos": 0, "secs": 0.013244867324829102}
+{"task": "NEG1", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "CD", "seed": 3, "status": "found", "ok": true, "evals": 1449, "restarts": 9, "false_pos": 0, "secs": 0.012928247451782227}
+{"task": "NEG1", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "CD", "seed": 4, "status": "found", "ok": true, "evals": 1952, "restarts": 12, "false_pos": 0, "secs": 0.013061761856079102}
+{"task": "RUNPAR", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "HC", "seed": 0, "status": "found", "ok": true, "evals": 39, "restarts": 1, "false_pos": 0, "secs": 0.01659536361694336}
+{"task": "RUNPAR", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "HC", "seed": 1, "status": "found", "ok": true, "evals": 110, "restarts": 1, "false_pos": 0, "secs": 0.018932342529296875}
+{"task": "RUNPAR", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "HC", "seed": 2, "status": "found", "ok": true, "evals": 69, "restarts": 1, "false_pos": 0, "secs": 0.0190885066986084}
+{"task": "RUNPAR", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "HC", "seed": 3, "status": "found", "ok": true, "evals": 59, "restarts": 1, "false_pos": 0, "secs": 0.019926071166992188}
+{"task": "RUNPAR", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "HC", "seed": 4, "status": "found", "ok": true, "evals": 26, "restarts": 1, "false_pos": 0, "secs": 0.02036285400390625}
+{"task": "RUNPAR", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "CD", "seed": 0, "status": "found", "ok": true, "evals": 114, "restarts": 4, "false_pos": 0, "secs": 0.020178556442260742}
+{"task": "RUNPAR", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "CD", "seed": 1, "status": "found", "ok": true, "evals": 113, "restarts": 3, "false_pos": 0, "secs": 0.019999980926513672}
+{"task": "RUNPAR", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "CD", "seed": 2, "status": "found", "ok": true, "evals": 89, "restarts": 4, "false_pos": 0, "secs": 0.020275354385375977}
+{"task": "RUNPAR", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "CD", "seed": 3, "status": "found", "ok": true, "evals": 45, "restarts": 1, "false_pos": 0, "secs": 0.02002549171447754}
+{"task": "RUNPAR", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "CD", "seed": 4, "status": "found", "ok": true, "evals": 46, "restarts": 2, "false_pos": 0, "secs": 0.019925832748413086}
+{"task": "SEEN1", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "HC", "seed": 0, "status": "found", "ok": true, "evals": 78, "restarts": 1, "false_pos": 0, "secs": 0.012903690338134766}
+{"task": "SEEN1", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "HC", "seed": 1, "status": "found", "ok": true, "evals": 119, "restarts": 1, "false_pos": 0, "secs": 0.011017084121704102}
+{"task": "SEEN1", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "HC", "seed": 2, "status": "found", "ok": true, "evals": 255, "restarts": 1, "false_pos": 0, "secs": 0.010682344436645508}
+{"task": "SEEN1", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "HC", "seed": 3, "status": "found", "ok": true, "evals": 40, "restarts": 1, "false_pos": 0, "secs": 0.010613679885864258}
+{"task": "SEEN1", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "HC", "seed": 4, "status": "found", "ok": true, "evals": 232, "restarts": 1, "false_pos": 0, "secs": 0.010249614715576172}
+{"task": "SEEN1", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "CD", "seed": 0, "status": "found", "ok": true, "evals": 678, "restarts": 18, "false_pos": 0, "secs": 0.010202884674072266}
+{"task": "SEEN1", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "CD", "seed": 1, "status": "found", "ok": true, "evals": 88, "restarts": 3, "false_pos": 0, "secs": 0.010459423065185547}
+{"task": "SEEN1", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "CD", "seed": 2, "status": "found", "ok": true, "evals": 42, "restarts": 1, "false_pos": 0, "secs": 0.009837150573730469}
+{"task": "SEEN1", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "CD", "seed": 3, "status": "found", "ok": true, "evals": 88, "restarts": 3, "false_pos": 0, "secs": 0.009788751602172852}
+{"task": "SEEN1", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "CD", "seed": 4, "status": "found", "ok": true, "evals": 90, "restarts": 2, "false_pos": 0, "secs": 0.009819746017456055}
+{"task": "SUB", "n_in": 2, "m": 1, "g": 5, "bits": 52, "method": "HC", "seed": 0, "status": "found", "ok": true, "evals": 1774, "restarts": 1, "false_pos": 0, "secs": 0.011894941329956055}
+{"task": "SUB", "n_in": 2, "m": 1, "g": 5, "bits": 52, "method": "HC", "seed": 1, "status": "found", "ok": true, "evals": 208599, "restarts": 9, "false_pos": 0, "secs": 0.17817282676696777}
+{"task": "SUB", "n_in": 2, "m": 1, "g": 5, "bits": 52, "method": "HC", "seed": 2, "status": "found", "ok": true, "evals": 182690, "restarts": 7, "false_pos": 0, "secs": 0.15870261192321777}
+{"task": "SUB", "n_in": 2, "m": 1, "g": 5, "bits": 52, "method": "HC", "seed": 3, "status": "found", "ok": true, "evals": 82013, "restarts": 3, "false_pos": 0, "secs": 0.07731270790100098}
+{"task": "SUB", "n_in": 2, "m": 1, "g": 5, "bits": 52, "method": "HC", "seed": 4, "status": "found", "ok": true, "evals": 60329, "restarts": 1, "false_pos": 0, "secs": 0.05926918983459473}
+{"task": "SUB", "n_in": 2, "m": 1, "g": 5, "bits": 52, "method": "CD", "seed": 0, "status": "found", "ok": true, "evals": 844359, "restarts": 327, "false_pos": 0, "secs": 0.1793365478515625}
+{"task": "SUB", "n_in": 2, "m": 1, "g": 5, "bits": 52, "method": "CD", "seed": 1, "status": "found", "ok": true, "evals": 179052, "restarts": 68, "false_pos": 0, "secs": 0.04700660705566406}
+{"task": "SUB", "n_in": 2, "m": 1, "g": 5, "bits": 52, "method": "CD", "seed": 2, "status": "found", "ok": true, "evals": 160854, "restarts": 70, "false_pos": 0, "secs": 0.044010162353515625}
+{"task": "SUB", "n_in": 2, "m": 1, "g": 5, "bits": 52, "method": "CD", "seed": 3, "status": "found", "ok": true, "evals": 261744, "restarts": 112, "false_pos": 0, "secs": 0.06345486640930176}
+{"task": "SUB", "n_in": 2, "m": 1, "g": 5, "bits": 52, "method": "CD", "seed": 4, "status": "found", "ok": true, "evals": 271167, "restarts": 111, "false_pos": 0, "secs": 0.06455230712890625}
+{"task": "T3", "n_in": 1, "m": 2, "g": 5, "bits": 55, "method": "HC", "seed": 0, "status": "found", "ok": true, "evals": 68144, "restarts": 3, "false_pos": 0, "secs": 0.07220077514648438}
+{"task": "T3", "n_in": 1, "m": 2, "g": 5, "bits": 55, "method": "HC", "seed": 1, "status": "found", "ok": true, "evals": 3400, "restarts": 1, "false_pos": 0, "secs": 0.018288850784301758}
+{"task": "T3", "n_in": 1, "m": 2, "g": 5, "bits": 55, "method": "HC", "seed": 2, "status": "found", "ok": true, "evals": 33843, "restarts": 2, "false_pos": 0, "secs": 0.04529881477355957}
+{"task": "T3", "n_in": 1, "m": 2, "g": 5, "bits": 55, "method": "HC", "seed": 3, "status": "found", "ok": true, "evals": 29685, "restarts": 2, "false_pos": 0, "secs": 0.04065251350402832}
+{"task": "T3", "n_in": 1, "m": 2, "g": 5, "bits": 55, "method": "HC", "seed": 4, "status": "found", "ok": true, "evals": 5821, "restarts": 1, "false_pos": 0, "secs": 0.019681453704833984}
+{"task": "T3", "n_in": 1, "m": 2, "g": 5, "bits": 55, "method": "CD", "seed": 0, "status": "found", "ok": true, "evals": 11749, "restarts": 5, "false_pos": 0, "secs": 0.01725602149963379}
+{"task": "T3", "n_in": 1, "m": 2, "g": 5, "bits": 55, "method": "CD", "seed": 1, "status": "found", "ok": true, "evals": 172411, "restarts": 83, "false_pos": 0, "secs": 0.05175185203552246}
+{"task": "T3", "n_in": 1, "m": 2, "g": 5, "bits": 55, "method": "CD", "seed": 2, "status": "found", "ok": true, "evals": 189768, "restarts": 96, "false_pos": 0, "secs": 0.05608797073364258}
+{"task": "T3", "n_in": 1, "m": 2, "g": 5, "bits": 55, "method": "CD", "seed": 3, "status": "found", "ok": true, "evals": 6899, "restarts": 3, "false_pos": 0, "secs": 0.015738487243652344}
+{"task": "T3", "n_in": 1, "m": 2, "g": 5, "bits": 55, "method": "CD", "seed": 4, "status": "found", "ok": true, "evals": 623660, "restarts": 316, "false_pos": 0, "secs": 0.15011048316955566}
+{"task": "ADD", "n_in": 2, "m": 1, "g": 5, "bits": 52, "method": "SAT", "seed": 0, "status": "sat", "ok": true, "conflicts": 1809, "iters": 1, "secs": 0.06389427185058594}
+{"task": "ADD", "n_in": 2, "m": 1, "g": 5, "bits": 52, "method": "SAT", "seed": 1, "status": "sat", "ok": true, "conflicts": 1957, "iters": 1, "secs": 0.06262898445129395}
+{"task": "ADD", "n_in": 2, "m": 1, "g": 5, "bits": 52, "method": "SAT", "seed": 2, "status": "sat", "ok": true, "conflicts": 3268, "iters": 1, "secs": 0.0775904655456543}
+{"task": "ADD", "n_in": 2, "m": 1, "g": 5, "bits": 52, "method": "SAT", "seed": 3, "status": "sat", "ok": true, "conflicts": 6509, "iters": 1, "secs": 0.12470149993896484}
+{"task": "ADD", "n_in": 2, "m": 1, "g": 5, "bits": 52, "method": "SAT", "seed": 4, "status": "sat", "ok": true, "conflicts": 5300, "iters": 1, "secs": 0.10840511322021484}
+{"task": "ALLONE", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "SAT", "seed": 0, "status": "sat", "ok": true, "conflicts": 27, "iters": 1, "secs": 0.01788043975830078}
+{"task": "ALLONE", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "SAT", "seed": 1, "status": "sat", "ok": true, "conflicts": 46, "iters": 1, "secs": 0.016529560089111328}
+{"task": "ALLONE", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "SAT", "seed": 2, "status": "sat", "ok": true, "conflicts": 40, "iters": 1, "secs": 0.018216371536254883}
+{"task": "ALLONE", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "SAT", "seed": 3, "status": "sat", "ok": true, "conflicts": 6, "iters": 1, "secs": 0.018988847732543945}
+{"task": "ALLONE", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "SAT", "seed": 4, "status": "sat", "ok": true, "conflicts": 41, "iters": 1, "secs": 0.016339778900146484}
+{"task": "CLK2XOR", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "SAT", "seed": 0, "status": "sat", "ok": true, "conflicts": 23, "iters": 1, "secs": 0.011695384979248047}
+{"task": "CLK2XOR", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "SAT", "seed": 1, "status": "sat", "ok": true, "conflicts": 0, "iters": 1, "secs": 0.011694908142089844}
+{"task": "CLK2XOR", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "SAT", "seed": 2, "status": "sat", "ok": true, "conflicts": 0, "iters": 1, "secs": 0.011915922164916992}
+{"task": "CLK2XOR", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "SAT", "seed": 3, "status": "sat", "ok": true, "conflicts": 37, "iters": 1, "secs": 0.013213872909545898}
+{"task": "CLK2XOR", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "SAT", "seed": 4, "status": "sat", "ok": true, "conflicts": 0, "iters": 1, "secs": 0.012151956558227539}
+{"task": "CLK3", "n_in": 1, "m": 2, "g": 1, "bits": 14, "method": "SAT", "seed": 0, "status": "sat", "ok": true, "conflicts": 25, "iters": 1, "secs": 0.009384870529174805}
+{"task": "CLK3", "n_in": 1, "m": 2, "g": 1, "bits": 14, "method": "SAT", "seed": 1, "status": "sat", "ok": true, "conflicts": 25, "iters": 1, "secs": 0.009044170379638672}
+{"task": "CLK3", "n_in": 1, "m": 2, "g": 1, "bits": 14, "method": "SAT", "seed": 2, "status": "sat", "ok": true, "conflicts": 10, "iters": 1, "secs": 0.009106874465942383}
+{"task": "CLK3", "n_in": 1, "m": 2, "g": 1, "bits": 14, "method": "SAT", "seed": 3, "status": "sat", "ok": true, "conflicts": 10, "iters": 1, "secs": 0.008465290069580078}
+{"task": "CLK3", "n_in": 1, "m": 2, "g": 1, "bits": 14, "method": "SAT", "seed": 4, "status": "sat", "ok": true, "conflicts": 11, "iters": 1, "secs": 0.007768869400024414}
+{"task": "DIFF", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "SAT", "seed": 0, "status": "sat", "ok": true, "conflicts": 0, "iters": 1, "secs": 0.010532855987548828}
+{"task": "DIFF", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "SAT", "seed": 1, "status": "sat", "ok": true, "conflicts": 0, "iters": 1, "secs": 0.010553121566772461}
+{"task": "DIFF", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "SAT", "seed": 2, "status": "sat", "ok": true, "conflicts": 0, "iters": 1, "secs": 0.010551691055297852}
+{"task": "DIFF", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "SAT", "seed": 3, "status": "sat", "ok": true, "conflicts": 0, "iters": 1, "secs": 0.010453939437866211}
+{"task": "DIFF", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "SAT", "seed": 4, "status": "sat", "ok": true, "conflicts": 0, "iters": 1, "secs": 0.010518074035644531}
+{"task": "MOD3Z", "n_in": 1, "m": 2, "g": 4, "bits": 45, "method": "SAT", "seed": 0, "status": "unsat", "ok": false, "conflicts": 56845, "iters": 1, "secs": 0.9735326766967773}
+{"task": "MOD3Z", "n_in": 1, "m": 2, "g": 4, "bits": 45, "method": "SAT", "seed": 1, "status": "unsat", "ok": false, "conflicts": 57010, "iters": 1, "secs": 0.896909236907959}
+{"task": "MOD3Z", "n_in": 1, "m": 2, "g": 4, "bits": 45, "method": "SAT", "seed": 2, "status": "unsat", "ok": false, "conflicts": 62732, "iters": 1, "secs": 1.0141444206237793}
+{"task": "MOD3Z", "n_in": 1, "m": 2, "g": 4, "bits": 45, "method": "SAT", "seed": 3, "status": "unsat", "ok": false, "conflicts": 66251, "iters": 1, "secs": 1.0939488410949707}
+{"task": "MOD3Z", "n_in": 1, "m": 2, "g": 4, "bits": 45, "method": "CD", "seed": 3, "status": "budget", "ok": false, "evals": 50000039, "restarts": 44434, "false_pos": 0, "secs": 9.31616473197937}
+{"task": "MOD4HI", "n_in": 1, "m": 2, "g": 3, "bits": 35, "method": "SAT", "seed": 0, "status": "sat", "ok": true, "conflicts": 291, "iters": 1, "secs": 0.03041839599609375}
+{"task": "MOD4HI", "n_in": 1, "m": 2, "g": 3, "bits": 35, "method": "SAT", "seed": 1, "status": "sat", "ok": true, "conflicts": 631, "iters": 1, "secs": 0.02921009063720703}
+{"task": "MOD4HI", "n_in": 1, "m": 2, "g": 3, "bits": 35, "method": "SAT", "seed": 2, "status": "sat", "ok": true, "conflicts": 524, "iters": 1, "secs": 0.03155326843261719}
+{"task": "MOD4HI", "n_in": 1, "m": 2, "g": 3, "bits": 35, "method": "SAT", "seed": 3, "status": "sat", "ok": true, "conflicts": 728, "iters": 1, "secs": 0.032034873962402344}
+{"task": "MOD4HI", "n_in": 1, "m": 2, "g": 3, "bits": 35, "method": "SAT", "seed": 4, "status": "sat", "ok": true, "conflicts": 697, "iters": 1, "secs": 0.0314488410949707}
+{"task": "NEG1", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "SAT", "seed": 0, "status": "sat", "ok": true, "conflicts": 35, "iters": 1, "secs": 0.01782393455505371}
+{"task": "NEG1", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "SAT", "seed": 1, "status": "sat", "ok": true, "conflicts": 3, "iters": 1, "secs": 0.016802549362182617}
+{"task": "NEG1", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "SAT", "seed": 2, "status": "sat", "ok": true, "conflicts": 3, "iters": 1, "secs": 0.016367435455322266}
+{"task": "NEG1", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "SAT", "seed": 3, "status": "sat", "ok": true, "conflicts": 38, "iters": 1, "secs": 0.016724109649658203}
+{"task": "NEG1", "n_in": 1, "m": 1, "g": 2, "bits": 18, "method": "SAT", "seed": 4, "status": "sat", "ok": true, "conflicts": 3, "iters": 1, "secs": 0.01699376106262207}
+{"task": "RUNPAR", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "SAT", "seed": 0, "status": "sat", "ok": true, "conflicts": 0, "iters": 1, "secs": 0.019242286682128906}
+{"task": "RUNPAR", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "SAT", "seed": 1, "status": "sat", "ok": true, "conflicts": 0, "iters": 1, "secs": 0.02040576934814453}
+{"task": "MOD3Z", "n_in": 1, "m": 2, "g": 4, "bits": 45, "method": "CD", "seed": 4, "status": "budget", "ok": false, "evals": 50000083, "restarts": 41557, "false_pos": 0, "secs": 9.29332947731018}
+{"task": "RUNPAR", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "SAT", "seed": 2, "status": "sat", "ok": true, "conflicts": 0, "iters": 1, "secs": 0.020380258560180664}
+{"task": "RUNPAR", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "SAT", "seed": 3, "status": "sat", "ok": true, "conflicts": 0, "iters": 1, "secs": 0.02446126937866211}
+{"task": "MOD3Z", "n_in": 1, "m": 2, "g": 4, "bits": 45, "method": "SAT", "seed": 4, "status": "unsat", "ok": false, "conflicts": 77063, "iters": 1, "secs": 1.3981373310089111}
+{"task": "RUNPAR", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "SAT", "seed": 4, "status": "sat", "ok": true, "conflicts": 0, "iters": 1, "secs": 0.021024703979492188}
+{"task": "SEEN1", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "SAT", "seed": 0, "status": "sat", "ok": true, "conflicts": 0, "iters": 1, "secs": 0.01681971549987793}
+{"task": "SEEN1", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "SAT", "seed": 1, "status": "sat", "ok": true, "conflicts": 0, "iters": 1, "secs": 0.013926982879638672}
+{"task": "SEEN1", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "SAT", "seed": 2, "status": "sat", "ok": true, "conflicts": 0, "iters": 1, "secs": 0.013617753982543945}
+{"task": "SEEN1", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "SAT", "seed": 3, "status": "sat", "ok": true, "conflicts": 0, "iters": 1, "secs": 0.01543569564819336}
+{"task": "SEEN1", "n_in": 1, "m": 1, "g": 1, "bits": 10, "method": "SAT", "seed": 4, "status": "sat", "ok": true, "conflicts": 0, "iters": 1, "secs": 0.014189720153808594}
+{"task": "SUB", "n_in": 2, "m": 1, "g": 5, "bits": 52, "method": "SAT", "seed": 1, "status": "sat", "ok": true, "conflicts": 3286, "iters": 1, "secs": 0.07096147537231445}
+{"task": "SUB", "n_in": 2, "m": 1, "g": 5, "bits": 52, "method": "SAT", "seed": 0, "status": "sat", "ok": true, "conflicts": 5149, "iters": 1, "secs": 0.10474586486816406}
+{"task": "SUB", "n_in": 2, "m": 1, "g": 5, "bits": 52, "method": "SAT", "seed": 2, "status": "sat", "ok": true, "conflicts": 6156, "iters": 1, "secs": 0.11244392395019531}
+{"task": "SUB", "n_in": 2, "m": 1, "g": 5, "bits": 52, "method": "SAT", "seed": 3, "status": "sat", "ok": true, "conflicts": 1776, "iters": 1, "secs": 0.06482481956481934}
+{"task": "SUB", "n_in": 2, "m": 1, "g": 5, "bits": 52, "method": "SAT", "seed": 4, "status": "sat", "ok": true, "conflicts": 459, "iters": 1, "secs": 0.04524850845336914}
+{"task": "T3", "n_in": 1, "m": 2, "g": 5, "bits": 55, "method": "SAT", "seed": 0, "status": "sat", "ok": true, "conflicts": 3067, "iters": 1, "secs": 0.06121373176574707}
+{"task": "T3", "n_in": 1, "m": 2, "g": 5, "bits": 55, "method": "SAT", "seed": 1, "status": "sat", "ok": true, "conflicts": 826, "iters": 1, "secs": 0.04166913032531738}
+{"task": "T3", "n_in": 1, "m": 2, "g": 5, "bits": 55, "method": "SAT", "seed": 2, "status": "sat", "ok": true, "conflicts": 1511, "iters": 1, "secs": 0.04791831970214844}
+{"task": "T3", "n_in": 1, "m": 2, "g": 5, "bits": 55, "method": "SAT", "seed": 3, "status": "sat", "ok": true, "conflicts": 155, "iters": 1, "secs": 0.035886287689208984}
+{"task": "T3", "n_in": 1, "m": 2, "g": 5, "bits": 55, "method": "SAT", "seed": 4, "status": "sat", "ok": true, "conflicts": 185, "iters": 1, "secs": 0.041037797927856445}
+{"task": "MOD3Z", "n_in": 1, "m": 2, "g": 4, "bits": 45, "method": "HC", "seed": 4, "status": "budget", "ok": false, "evals": 50000000, "restarts": 1734, "false_pos": 0, "secs": 35.5595440864563}

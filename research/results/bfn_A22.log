@@ -1,0 +1,11 @@
+{"group": "A22", "task": "PAR5", "m": 4, "g": 4, "bits": 60, "method": "HCA", "burn": 8, "seed": 1, "ok": true, "evals": 85631, "false_pos": 0, "status": "found", "secs": 0.33852720260620117}
+{"group": "A22", "task": "PAR5", "m": 4, "g": 4, "bits": 60, "method": "HCA", "burn": 8, "seed": 2, "ok": true, "evals": 42490, "false_pos": 0, "status": "found", "secs": 0.04912614822387695}
+{"group": "A22", "task": "PAR5", "m": 4, "g": 4, "bits": 60, "method": "HCA", "burn": 8, "seed": 3, "ok": true, "evals": 10484, "false_pos": 0, "status": "found", "secs": 0.032192230224609375}
+{"group": "A22", "task": "PAR5", "m": 4, "g": 4, "bits": 60, "method": "HCA", "burn": 8, "seed": 0, "ok": true, "evals": 148612, "false_pos": 3, "status": "found", "secs": 0.4619317054748535}
+{"group": "A22", "task": "PAR6", "m": 5, "g": 5, "bits": 78, "method": "HCA", "burn": 8, "seed": 0, "ok": true, "evals": 9909, "false_pos": 0, "status": "found", "secs": 0.0349881649017334}
+{"group": "A22", "task": "PAR6", "m": 5, "g": 5, "bits": 78, "method": "HCA", "burn": 8, "seed": 1, "ok": true, "evals": 347101, "false_pos": 1, "status": "found", "secs": 0.26804018020629883}
+{"group": "A22", "task": "PAR5", "m": 4, "g": 4, "bits": 60, "method": "HCA", "burn": 8, "seed": 4, "ok": true, "evals": 663622, "false_pos": 4, "status": "found", "secs": 0.4831256866455078}
+{"group": "A22", "task": "PAR6", "m": 5, "g": 5, "bits": 78, "method": "HCA", "burn": 8, "seed": 2, "ok": true, "evals": 316113, "false_pos": 1, "status": "found", "secs": 0.24603986740112305}
+{"group": "A22", "task": "PAR6", "m": 5, "g": 5, "bits": 78, "method": "HCA", "burn": 8, "seed": 4, "ok": true, "evals": 227874, "false_pos": 2, "status": "found", "secs": 0.21921348571777344}
+{"group": "A22", "task": "PAR7", "m": 6, "g": 6, "bits": 96, "method": "HCA", "burn": 8, "seed": 0, "ok": true, "evals": 1155342, "false_pos": 0, "status": "found", "secs": 0.8230679035186768}
+{"group": "A22", "task": "PAR6", "m": 5, "g": 5, "bits": 78, "method": "HCA", "burn": 8, "seed": 3, "ok": true, "evals": 3695863, "false_pos": 17, "status": "found", "secs": 2.7070024013519287}

@@ -1,0 +1,5 @@
+{"task": "RUNPAR", "status": "found", "n": 4, "bits": 27, "loop": true, "prog": "IN r1; r2=lut0110(r1,r2); OUT r2; JNZ r3,0", "secs": 4.331014394760132}
+{"task": "SEEN1", "status": "found", "n": 4, "bits": 27, "loop": true, "prog": "IN r0; r1=lut1110(r0,r1); OUT r1; JNZ r3,0", "secs": 3.620485544204712}
+{"task": "ALLONE", "status": "found", "n": 5, "bits": 39, "loop": true, "prog": "IN r0; r2=lut1011(r0,r2); r0=lut0101(r3,r2); OUT r0; JNZ r3,0", "secs": 9.200908899307251}
+{"task": "DOUBLE", "status": "found", "n": 4, "bits": 19, "loop": true, "prog": "IN r1; OUT r1; OUT r1; JNZ r3,0", "secs": 3.8349690437316895}
+{"task": "DROPODD", "status": "found", "n": 4, "bits": 19, "loop": true, "prog": "IN r1; OUT r1; IN r3; JNZ r3,0", "secs": 8.256241798400879}
