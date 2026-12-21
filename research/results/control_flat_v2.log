@@ -1,0 +1,10 @@
+{'k': 2, 'K': 4, 'seed': 0, 'status': 'sat', 'conflicts': 8, 'n_train': 160, 'seconds': 0.014158964157104492, 'exact': True, 'err200': 0.0}
+{'k': 2, 'K': 4, 'seed': 1, 'status': 'sat', 'conflicts': 3, 'n_train': 160, 'seconds': 0.009148597717285156, 'exact': True, 'err200': 0.0}
+{'k': 2, 'K': 4, 'seed': 2, 'status': 'sat', 'conflicts': 5, 'n_train': 160, 'seconds': 0.005063295364379883, 'exact': True, 'err200': 0.0}
+{'k': 3, 'K': 8, 'seed': 0, 'status': 'sat', 'conflicts': 300, 'n_train': 320, 'seconds': 0.04935789108276367, 'exact': True, 'err200': 0.0}
+{'k': 3, 'K': 8, 'seed': 1, 'status': 'sat', 'conflicts': 23, 'n_train': 320, 'seconds': 0.041541337966918945, 'exact': True, 'err200': 0.0}
+{'k': 3, 'K': 8, 'seed': 2, 'status': 'sat', 'conflicts': 620, 'n_train': 320, 'seconds': 0.05570101737976074, 'exact': True, 'err200': 0.0}
+{'k': 4, 'K': 16, 'seed': 0, 'status': 'sat', 'conflicts': 117041, 'n_train': 640, 'seconds': 8.60904312133789, 'exact': False, 'err200': 0.023}
+{'k': 4, 'K': 16, 'seed': 1, 'status': 'sat', 'conflicts': 219966, 'n_train': 640, 'seconds': 17.95973777770996, 'exact': True, 'err200': 0.0}
+{'k': 4, 'K': 16, 'seed': 2, 'status': 'sat', 'conflicts': 192140, 'n_train': 640, 'seconds': 13.480221509933472, 'exact': True, 'err200': 0.0}
+DONE

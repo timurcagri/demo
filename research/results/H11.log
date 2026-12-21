@@ -1,0 +1,15 @@
+parity 1 -> flat 0 s
+parity 0 -> flat 0 s
+mod3 0 -> flat 4 s
+mod3 1 -> flat 4 s
+window3 0 -> circuit 4 s
+window3 1 -> circuit 4 s
+xorwin4 0 -> circuit 18 s
+xorwin4 1 -> circuit 19 s
+lfsr4 1 -> circuit 38 s
+lfsr4 0 -> circuit 41 s
+dyck1 0 -> counter 71 s
+dyck1 1 -> counter 72 s
+anbn 0 -> counter 88 s
+anbn 1 -> counter 88 s
+DONE

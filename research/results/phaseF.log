@@ -1,0 +1,18 @@
+tasks: [(2, 2, 27, 7), (4, 2, 35, 4), (5, 1, 28, 9), (2, 1, 14, 4), (2, 1, 14, 4), (2, 1, 14, 6), (3, 2, 32, 4), (3, 2, 32, 4), (2, 1, 14, 7), (2, 5, 57, 4), (2, 2, 27, 4), (2, 1, 14, 4), (3, 2, 32, 5), (2, 1, 14, 6), (5, 6, 92, 9), (3, 3, 42, 5)]
+{'i': 0, 'm': 2, 'g': 2, 'bits': 27, 'flat_K': 7, 'status': 'sat', 'conflicts': 1036, 'seconds': 0.0448453426361084, 'pred_log10': 2.0558, 'exact': True, 'err200': 0.0}
+{'i': 3, 'm': 2, 'g': 1, 'bits': 14, 'flat_K': 4, 'status': 'sat', 'conflicts': 4, 'seconds': 0.04858541488647461, 'pred_log10': 1.4656, 'exact': True, 'err200': 0.0}
+{'i': 4, 'm': 2, 'g': 1, 'bits': 14, 'flat_K': 4, 'status': 'sat', 'conflicts': 16, 'seconds': 0.03200864791870117, 'pred_log10': 1.4656, 'exact': True, 'err200': 0.0}
+{'i': 5, 'm': 2, 'g': 1, 'bits': 14, 'flat_K': 6, 'status': 'sat', 'conflicts': 4, 'seconds': 0.037386417388916016, 'pred_log10': 1.4656, 'exact': True, 'err200': 0.0}
+{'i': 2, 'm': 5, 'g': 1, 'bits': 28, 'flat_K': 9, 'status': 'sat', 'conflicts': 351, 'seconds': 0.20756173133850098, 'pred_log10': 2.1012, 'exact': True, 'err200': 0.0}
+{'i': 8, 'm': 2, 'g': 1, 'bits': 14, 'flat_K': 7, 'status': 'sat', 'conflicts': 28, 'seconds': 0.03643202781677246, 'pred_log10': 1.4656, 'exact': True, 'err200': 0.0}
+{'i': 6, 'm': 3, 'g': 2, 'bits': 32, 'flat_K': 4, 'status': 'sat', 'conflicts': 146, 'seconds': 0.14218854904174805, 'pred_log10': 2.2828, 'exact': True, 'err200': 0.0}
+{'i': 1, 'm': 4, 'g': 2, 'bits': 35, 'flat_K': 4, 'status': 'sat', 'conflicts': 0, 'seconds': 0.3044281005859375, 'pred_log10': 2.419, 'exact': True, 'err200': 0.0}
+{'i': 11, 'm': 2, 'g': 1, 'bits': 14, 'flat_K': 4, 'status': 'sat', 'conflicts': 30, 'seconds': 0.04008960723876953, 'pred_log10': 1.4656, 'exact': True, 'err200': 0.0}
+{'i': 7, 'm': 3, 'g': 2, 'bits': 32, 'flat_K': 4, 'status': 'sat', 'conflicts': 426, 'seconds': 0.19428610801696777, 'pred_log10': 2.2828, 'exact': True, 'err200': 0.0}
+{'i': 10, 'm': 2, 'g': 2, 'bits': 27, 'flat_K': 4, 'status': 'sat', 'conflicts': 396, 'seconds': 0.08791780471801758, 'pred_log10': 2.0558, 'exact': True, 'err200': 0.0}
+{'i': 13, 'm': 2, 'g': 1, 'bits': 14, 'flat_K': 6, 'status': 'sat', 'conflicts': 54, 'seconds': 0.0321502685546875, 'pred_log10': 1.4656, 'exact': True, 'err200': 0.0}
+{'i': 12, 'm': 3, 'g': 2, 'bits': 32, 'flat_K': 5, 'status': 'sat', 'conflicts': 650, 'seconds': 0.22598981857299805, 'pred_log10': 2.2828, 'exact': True, 'err200': 0.0}
+{'i': 15, 'm': 3, 'g': 3, 'bits': 42, 'flat_K': 5, 'status': 'sat', 'conflicts': 321, 'seconds': 0.2326662540435791, 'pred_log10': 2.7368, 'exact': True, 'err200': 0.0}
+{'i': 9, 'm': 2, 'g': 5, 'bits': 57, 'flat_K': 4, 'status': 'sat', 'conflicts': 2992, 'seconds': 0.6544642448425293, 'pred_log10': 3.4178, 'exact': True, 'err200': 0.0}
+{'i': 14, 'm': 5, 'g': 6, 'bits': 92, 'flat_K': 9, 'status': 'sat', 'conflicts': 121414, 'seconds': 11.796846628189087, 'pred_log10': 5.0068, 'exact': True, 'err200': 0.0}
+DONE

@@ -1,0 +1,13 @@
+dyck1 lstm 0 agree=0.987 net@200=0.39 | counter: (2, 1, 1.0) | flat-hill@200=0.36
+dyck1 lstm 2 agree=0.993 net@200=0.38 | counter: (2, 1, 1.0) | flat-hill@200=0.42
+dyck1 lstm 1 agree=0.990 net@200=0.38 | counter: (2, 2, 1.0) | flat-hill@200=0.35
+dyck1 transformer 2 agree=0.983 net@200=0.36 | counter: (2, 4, 0.992) | flat-hill@200=0.93
+dyck1 transformer 0 agree=0.903 net@200=0.35 | counter: (2, 2, 0.675) | flat-hill@200=0.36
+dyck1 transformer 1 agree=0.963 net@200=0.69 | counter: (2, 7, 0.989) | flat-hill@200=0.35
+anbn lstm 0 agree=0.987 net@200=0.41 | counter: (2, 3, 1.0) | flat-hill@200=0.41
+anbn lstm 1 agree=0.983 net@200=0.41 | counter: (2, 3, 1.0) | flat-hill@200=0.42
+anbn lstm 2 agree=0.990 net@200=0.41 | counter: (2, 2, 1.0) | flat-hill@200=0.40
+anbn transformer 0 agree=1.000 net@200=0.41 | counter: (2, 0, 1.0) | flat-hill@200=0.29
+anbn transformer 1 agree=0.997 net@200=0.41 | counter: (2, 1, 1.0) | flat-hill@200=0.42
+anbn transformer 2 agree=1.000 net@200=0.41 | counter: (2, 0, 1.0) | flat-hill@200=0.35
+DONE
