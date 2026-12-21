@@ -1,6 +1,6 @@
 # Where does "learning = program search" hit a wall? A pre-registered study
 
-**Scope note (added after Part II): this Part I ran *existing* methods (LSTM, SAT over state tables and circuits, hill climbing, soft FSMs, counter machines) on toy tasks. It did not build your proposed system, so its verdicts say nothing for or against it. Part II (`REPORT_PART2.md`) builds and tests the proposal: binary programs, whole-program search, pointer linking, a JNZ machine-code decoder.**
+**Scope note (added after Part II): this Part I ran *existing* methods (LSTM, SAT over state tables and circuits, hill climbing, soft FSMs, counter machines) on toy tasks. It did not build your proposed system, so its verdicts say nothing for or against it. Part II (`REPORT_PART2.md`) builds and tests the proposal: binary programs, whole-program search, pointer linking, a JNZ machine-code decoder. Part III (`REPORT_PART3.md`) asks what replaces brute force for that search: bit-flip hill climbing, SAT/SMT, population GA, neuroevolution of a small RNN, speed-vs-size trade-offs, restart schedules and warm starts; 18 of 38 pre-registered clauses held.**
 
 **Status (Part I): no breakthrough. A set of measured, mostly small-scale results, several of which contradicted my own predictions.**
 Everything here is CPU-only (4 cores), tiny tasks (binary alphabet, programs of ≤ ~120 bits). Read it as a map of where to look next, not as evidence about language models.

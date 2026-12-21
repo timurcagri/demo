@@ -1,0 +1,35 @@
+{"kind": "GA", "task": "ADD", "m": 1, "g": 5, "seed": 2, "bits": 52, "evals": 9955, "found": true, "acc48": 1.0, "ok": true, "secs": 0.4541506767272949}
+{"kind": "GA", "task": "ADD", "m": 1, "g": 5, "seed": 0, "bits": 52, "evals": 1544698, "found": true, "acc48": 1.0, "ok": true, "secs": 3.202721357345581}
+{"kind": "GA", "task": "ADD", "m": 1, "g": 5, "seed": 3, "bits": 52, "evals": 41002984, "found": true, "acc48": 1.0, "ok": true, "secs": 76.79268550872803}
+{"kind": "GA", "task": "ADD", "m": 1, "g": 5, "seed": 1, "bits": 52, "evals": 50000014, "found": false, "ok": false, "secs": 96.57062935829163}
+{"kind": "GA", "task": "ADD", "m": 1, "g": 5, "seed": 4, "bits": 52, "evals": 50000014, "found": false, "ok": false, "secs": 93.68450284004211}
+{"kind": "GA", "task": "T13", "m": 5, "g": 10, "seed": 0, "bits": 138, "evals": 50000014, "found": false, "ok": false, "secs": 211.27542567253113}
+{"kind": "GA", "task": "T13", "m": 5, "g": 10, "seed": 2, "bits": 138, "evals": 50000014, "found": false, "ok": false, "secs": 211.21987128257751}
+{"kind": "GA", "task": "T13", "m": 5, "g": 10, "seed": 1, "bits": 138, "evals": 50000014, "found": false, "ok": false, "secs": 212.15571069717407}
+{"kind": "GA", "task": "T13", "m": 5, "g": 10, "seed": 3, "bits": 138, "evals": 50000014, "found": false, "ok": false, "secs": 212.69536638259888}
+{"kind": "GA", "task": "LIN32", "m": 4, "g": 10, "seed": 0, "bits": 134, "evals": 50000014, "found": false, "ok": false, "secs": 206.54238390922546}
+{"kind": "GA", "task": "T13", "m": 5, "g": 10, "seed": 4, "bits": 138, "evals": 50000014, "found": false, "ok": false, "secs": 211.99479603767395}
+{"kind": "GA", "task": "LIN32", "m": 4, "g": 10, "seed": 1, "bits": 134, "evals": 50000014, "found": false, "ok": false, "secs": 206.3193063735962}
+{"kind": "GA", "task": "LIN32", "m": 4, "g": 10, "seed": 2, "bits": 134, "evals": 50000014, "found": false, "ok": false, "secs": 204.94336342811584}
+{"kind": "GA", "task": "LIN32", "m": 4, "g": 10, "seed": 3, "bits": 134, "evals": 50000014, "found": false, "ok": false, "secs": 206.45254826545715}
+{"kind": "GA", "task": "LIN32", "m": 4, "g": 10, "seed": 4, "bits": 134, "evals": 50000014, "found": false, "ok": false, "secs": 200.87413907051086}
+{"kind": "GA", "task": "ADD3", "m": 2, "g": 10, "seed": 0, "bits": 124, "evals": 50000014, "found": false, "ok": false, "secs": 193.7151162624359}
+{"kind": "GA", "task": "ADD3", "m": 2, "g": 10, "seed": 1, "bits": 124, "evals": 50000014, "found": false, "ok": false, "secs": 189.98230147361755}
+{"kind": "GA", "task": "ADD3", "m": 2, "g": 10, "seed": 2, "bits": 124, "evals": 50000014, "found": false, "ok": false, "secs": 189.6917986869812}
+{"kind": "GA", "task": "ADD3", "m": 2, "g": 10, "seed": 3, "bits": 124, "evals": 50000014, "found": false, "ok": false, "secs": 192.22133135795593}
+{"kind": "GA", "task": "PAR6", "m": 5, "g": 5, "seed": 1, "bits": 78, "evals": 624394, "found": true, "acc48": 1.0, "ok": true, "secs": 1.4485805034637451}
+{"kind": "GA", "task": "ADD3", "m": 2, "g": 10, "seed": 4, "bits": 124, "evals": 50000014, "found": false, "ok": false, "secs": 191.20621514320374}
+{"kind": "GA", "task": "PAR6", "m": 5, "g": 5, "seed": 0, "bits": 78, "evals": 5007115, "found": true, "acc48": 1.0, "ok": true, "secs": 12.511739730834961}
+{"kind": "GA", "task": "PAR6", "m": 5, "g": 5, "seed": 2, "bits": 78, "evals": 45190153, "found": true, "acc48": 1.0, "ok": true, "secs": 116.60350513458252}
+{"kind": "GA", "task": "MOD3Z", "m": 2, "g": 5, "seed": 0, "bits": 55, "evals": 1271404, "found": true, "acc48": 1.0, "ok": true, "secs": 2.360999345779419}
+{"kind": "GA", "task": "MOD3Z", "m": 2, "g": 5, "seed": 1, "bits": 55, "evals": 2258614, "found": true, "acc48": 1.0, "ok": true, "secs": 4.383870601654053}
+{"kind": "GA", "task": "PAR6", "m": 5, "g": 5, "seed": 3, "bits": 78, "evals": 50000014, "found": false, "ok": false, "secs": 124.1107714176178}
+{"kind": "GA", "task": "PAR6", "m": 5, "g": 5, "seed": 4, "bits": 78, "evals": 50000014, "found": false, "ok": false, "secs": 126.54942774772644}
+{"kind": "GA", "task": "MOD3Z", "m": 2, "g": 5, "seed": 2, "bits": 55, "evals": 4020409, "found": true, "acc48": 1.0, "ok": true, "secs": 8.174782991409302}
+{"kind": "GA", "task": "MOD3Z", "m": 2, "g": 5, "seed": 4, "bits": 55, "evals": 13262257, "found": true, "acc48": 1.0, "ok": true, "secs": 24.66327142715454}
+{"kind": "GA", "task": "MOD3Z", "m": 2, "g": 5, "seed": 3, "bits": 55, "evals": 31407265, "found": true, "acc48": 1.0, "ok": true, "secs": 60.12699556350708}
+{"kind": "GA", "task": "MUXAS", "m": 2, "g": 13, "seed": 0, "bits": 165, "evals": 50000014, "found": false, "ok": false, "secs": 208.5106201171875}
+{"kind": "GA", "task": "MUXAS", "m": 2, "g": 13, "seed": 1, "bits": 165, "evals": 50000014, "found": false, "ok": false, "secs": 199.51884484291077}
+{"kind": "GA", "task": "MUXAS", "m": 2, "g": 13, "seed": 2, "bits": 165, "evals": 50000014, "found": false, "ok": false, "secs": 191.1877462863922}
+{"kind": "GA", "task": "MUXAS", "m": 2, "g": 13, "seed": 4, "bits": 165, "evals": 7359850, "found": true, "acc48": 1.0, "ok": true, "secs": 24.309566736221313}
+{"kind": "GA", "task": "MUXAS", "m": 2, "g": 13, "seed": 3, "bits": 165, "evals": 50000014, "found": false, "ok": false, "secs": 163.07998824119568}

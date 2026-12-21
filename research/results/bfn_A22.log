@@ -9,3 +9,17 @@
 {"group": "A22", "task": "PAR6", "m": 5, "g": 5, "bits": 78, "method": "HCA", "burn": 8, "seed": 4, "ok": true, "evals": 227874, "false_pos": 2, "status": "found", "secs": 0.21921348571777344}
 {"group": "A22", "task": "PAR7", "m": 6, "g": 6, "bits": 96, "method": "HCA", "burn": 8, "seed": 0, "ok": true, "evals": 1155342, "false_pos": 0, "status": "found", "secs": 0.8230679035186768}
 {"group": "A22", "task": "PAR6", "m": 5, "g": 5, "bits": 78, "method": "HCA", "burn": 8, "seed": 3, "ok": true, "evals": 3695863, "false_pos": 17, "status": "found", "secs": 2.7070024013519287}
+{"group": "A22", "task": "PAR7", "m": 6, "g": 6, "bits": 96, "method": "HCA", "burn": 8, "seed": 2, "ok": true, "evals": 4545504, "false_pos": 8, "status": "found", "secs": 3.4185686111450195}
+{"group": "A22", "task": "PAR7", "m": 6, "g": 6, "bits": 96, "method": "HCA", "burn": 8, "seed": 1, "ok": true, "evals": 7354895, "false_pos": 9, "status": "found", "secs": 5.416564464569092}
+{"group": "A22", "task": "PAR7", "m": 6, "g": 6, "bits": 96, "method": "HCA", "burn": 8, "seed": 4, "ok": true, "evals": 1527240, "false_pos": 0, "status": "found", "secs": 1.0980637073516846}
+{"group": "A22", "task": "ADD", "m": 1, "g": 5, "bits": 52, "method": "HCA", "burn": 8, "seed": 0, "ok": true, "evals": 62361, "false_pos": 0, "status": "found", "secs": 0.04818367958068848}
+{"group": "A22", "task": "ADD", "m": 1, "g": 5, "bits": 52, "method": "HCA", "burn": 8, "seed": 1, "ok": true, "evals": 47630, "false_pos": 0, "status": "found", "secs": 0.038388729095458984}
+{"group": "A22", "task": "ADD", "m": 1, "g": 5, "bits": 52, "method": "HCA", "burn": 8, "seed": 2, "ok": true, "evals": 80537, "false_pos": 0, "status": "found", "secs": 0.05431485176086426}
+{"group": "A22", "task": "ADD", "m": 1, "g": 5, "bits": 52, "method": "HCA", "burn": 8, "seed": 3, "ok": true, "evals": 40754, "false_pos": 1, "status": "found", "secs": 0.04420638084411621}
+{"group": "A22", "task": "ADD", "m": 1, "g": 5, "bits": 52, "method": "HCA", "burn": 8, "seed": 4, "ok": true, "evals": 36483, "false_pos": 0, "status": "found", "secs": 0.03146028518676758}
+{"group": "A22", "task": "MOD4HI", "m": 2, "g": 3, "bits": 35, "method": "HCA", "burn": 8, "seed": 0, "ok": true, "evals": 333072, "false_pos": 0, "status": "found", "secs": 0.16004610061645508}
+{"group": "A22", "task": "MOD4HI", "m": 2, "g": 3, "bits": 35, "method": "HCA", "burn": 8, "seed": 1, "ok": true, "evals": 6838, "false_pos": 0, "status": "found", "secs": 0.02594614028930664}
+{"group": "A22", "task": "MOD4HI", "m": 2, "g": 3, "bits": 35, "method": "HCA", "burn": 8, "seed": 2, "ok": true, "evals": 5137388, "false_pos": 0, "status": "found", "secs": 2.1547794342041016}
+{"group": "A22", "task": "PAR7", "m": 6, "g": 6, "bits": 96, "method": "HCA", "burn": 8, "seed": 3, "ok": true, "evals": 7402546, "false_pos": 10, "status": "found", "secs": 5.474457263946533}
+{"group": "A22", "task": "MOD4HI", "m": 2, "g": 3, "bits": 35, "method": "HCA", "burn": 8, "seed": 4, "ok": true, "evals": 89680, "false_pos": 0, "status": "found", "secs": 0.060326337814331055}
+{"group": "A22", "task": "MOD4HI", "m": 2, "g": 3, "bits": 35, "method": "HCA", "burn": 8, "seed": 3, "ok": false, "evals": 50000000, "false_pos": 0, "status": "budget", "secs": 20.599255323410034}

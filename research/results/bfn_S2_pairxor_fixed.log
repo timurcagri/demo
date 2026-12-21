@@ -1,0 +1,1 @@
+{"task": "PAIRXOR", "status": "found", "n": 5, "bits": 31, "loop": true, "prog": "IN r1; IN r0; r2=lut0110(r1,r0); OUT r2; JNZ r3,0", "secs": 11.456792116165161}

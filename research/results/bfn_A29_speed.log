@@ -1,0 +1,12 @@
+{"task": "RUNPAR", "a": 4.0, "status": "found", "n": 4, "bits": 27, "prog": "IN r0; r1=lut0110(r1,r0); OUT r1; JNZ r3,0", "steps_per_input_len12": 4.083333333333334, "secs": 2.9834096431732178}
+{"task": "RUNPAR", "a": 3.5, "status": "found", "n": 7, "bits": 47, "prog": "IN r1; r0=lut0110(r0,r1); OUT r0; IN r1; r0=lut0110(r0,r1); OUT r0; JNZ r3,0", "steps_per_input_len12": 3.583333333333334, "secs": 59.05887460708618}
+{"task": "RUNPAR", "a": 3.0, "status": "timeout", "n": 8, "secs": 120.94160985946655}
+{"task": "SEEN1", "a": 4.0, "status": "found", "n": 4, "bits": 27, "prog": "IN r2; r0=lut1110(r0,r2); OUT r0; JNZ r3,0", "steps_per_input_len12": 4.083333333333334, "secs": 1.9489047527313232}
+{"task": "SEEN1", "a": 3.5, "status": "found", "n": 7, "bits": 47, "prog": "IN r2; r2=lut1110(r1,r2); OUT r2; IN r1; r1=lut1110(r1,r2); OUT r1; JNZ r3,0", "steps_per_input_len12": 3.583333333333334, "secs": 69.0285758972168}
+{"task": "SEEN1", "a": 3.0, "status": "unsat_up_to_nmax", "nmax": 8, "secs": 106.70392179489136}
+{"task": "DROPODD", "a": 4.0, "status": "found", "n": 4, "bits": 19, "prog": "IN r2; OUT r2; IN r3; JNZ r3,0", "steps_per_input_len12": 2.083333333333333, "secs": 2.1236064434051514}
+{"task": "DROPODD", "a": 3.5, "status": "found", "n": 4, "bits": 19, "prog": "IN r0; OUT r0; IN r3; JNZ r3,0", "steps_per_input_len12": 2.083333333333333, "secs": 3.4782092571258545}
+{"task": "DROPODD", "a": 3.0, "status": "found", "n": 4, "bits": 19, "prog": "IN r1; OUT r1; IN r1; JNZ r3,0", "steps_per_input_len12": 2.083333333333333, "secs": 2.879673719406128}
+{"task": "DIFF", "a": 4.0, "status": "found", "n": 7, "bits": 47, "prog": "IN r2; r1=lut0110(r2,r1); OUT r1; IN r1; r2=lut0110(r2,r1); OUT r2; JNZ r3,0", "steps_per_input_len12": 3.583333333333334, "secs": 83.56233048439026}
+{"task": "DIFF", "a": 3.5, "status": "found", "n": 7, "bits": 47, "prog": "IN r0; r2=lut0110(r0,r1); OUT r2; IN r1; r2=lut0110(r1,r0); OUT r2; JNZ r3,0", "steps_per_input_len12": 3.583333333333334, "secs": 47.04477405548096}
+{"task": "DIFF", "a": 3.0, "status": "timeout", "n": 7, "secs": 120.7594404220581}

@@ -96,7 +96,7 @@ def extract(model, n, V):
 def counterexamples(prog, name, maxlen=12, k=3):
     X = np.concatenate([exhaustive_streams(1, L)[:, :, 0] for L in range(1, maxlen + 1)], axis=0) if False else None
     bad = []
-    for L in range(1, maxlen + 1):
+    for L in range(2 if name == 'PAIRXOR' else 1, maxlen + 1, 2 if name == 'PAIRXOR' else 1):   # PAIRXOR spec is only defined for even lengths (A24 fix)
         Xv = exhaustive_streams(1, L)[:, :, 0].astype(np.int64)
         Y = spec_seq(name, Xv)
         for i in range(len(Xv)):

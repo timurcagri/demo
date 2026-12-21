@@ -1,0 +1,5 @@
+{"group": "A23", "task": "MOD3Z", "n_in": 1, "m": 2, "g": 5, "bits": 55, "method": "HCA", "seed": 1, "patience": 20000, "status": "found", "ok": true, "evals": 335228, "restarts": 8, "false_pos": 0, "secs": 0.3753015995025635}
+{"group": "A23", "task": "MOD3Z", "n_in": 1, "m": 2, "g": 5, "bits": 55, "method": "HCA", "seed": 0, "patience": 20000, "status": "found", "ok": true, "evals": 285884, "restarts": 8, "false_pos": 0, "secs": 0.4062070846557617}
+{"group": "A23", "task": "MOD3Z", "n_in": 1, "m": 2, "g": 5, "bits": 55, "method": "HCA", "seed": 2, "patience": 20000, "status": "found", "ok": true, "evals": 201166, "restarts": 7, "false_pos": 0, "secs": 0.10381698608398438}
+{"group": "A23", "task": "MOD3Z", "n_in": 1, "m": 2, "g": 5, "bits": 55, "method": "HCA", "seed": 4, "patience": 20000, "status": "found", "ok": true, "evals": 189770, "restarts": 6, "false_pos": 0, "secs": 0.09989356994628906}
+{"group": "A23", "task": "MOD3Z", "n_in": 1, "m": 2, "g": 5, "bits": 55, "method": "HCA", "seed": 3, "patience": 20000, "status": "found", "ok": true, "evals": 890044, "restarts": 28, "false_pos": 0, "secs": 0.38147449493408203}
