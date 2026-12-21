@@ -1,0 +1,240 @@
+{"task": "T7", "label": "rand8", "lib": 8, "found": true, "apps": 1516, "behaviours": 448, "secs": 0.0, "N": 0, "rep": 0, "k": 8, "calls": 3, "expr": "ADD(x, ADD(x, T5(x)))"}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": true, "apps": 674, "behaviours": 257, "secs": 0.0, "N": 0, "rep": 0, "k": 8, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand12", "lib": 11, "found": true, "apps": 395, "behaviours": 131, "secs": 0.0, "N": 0, "rep": 0, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand12", "lib": 11, "found": true, "apps": 817, "behaviours": 343, "secs": 0.0, "N": 0, "rep": 0, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": true, "apps": 958, "behaviours": 250, "secs": 0.0, "N": 0, "rep": 1, "k": 8, "calls": 3, "expr": "ADD(x, T3(ADD(x, x)))"}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": true, "apps": 4442, "behaviours": 1787, "secs": 0.01, "N": 0, "rep": 1, "k": 8, "calls": 3, "expr": "ADD(NEG(y), T3(x))"}
+{"task": "T7", "label": "rand12", "lib": 11, "found": true, "apps": 330, "behaviours": 116, "secs": 0.0, "N": 0, "rep": 1, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand12", "lib": 11, "found": true, "apps": 382, "behaviours": 177, "secs": 0.0, "N": 0, "rep": 1, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": true, "apps": 2106, "behaviours": 734, "secs": 0.0, "N": 0, "rep": 2, "k": 8, "calls": 3, "expr": "SUB(x, T6(NEG(x)))"}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": true, "apps": 684, "behaviours": 305, "secs": 0.0, "N": 0, "rep": 2, "k": 8, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand12", "lib": 11, "found": true, "apps": 434, "behaviours": 139, "secs": 0.0, "N": 0, "rep": 2, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand12", "lib": 11, "found": true, "apps": 1049, "behaviours": 419, "secs": 0.0, "N": 0, "rep": 2, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": true, "apps": 849, "behaviours": 359, "secs": 0.0, "N": 0, "rep": 3, "k": 8, "calls": 3, "expr": "SUB(x, T6(SUB(0, x)))"}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": true, "apps": 354, "behaviours": 162, "secs": 0.0, "N": 0, "rep": 3, "k": 8, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand12", "lib": 11, "found": true, "apps": 135, "behaviours": 42, "secs": 0.0, "N": 0, "rep": 3, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand12", "lib": 11, "found": true, "apps": 556, "behaviours": 216, "secs": 0.0, "N": 0, "rep": 3, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": true, "apps": 2545, "behaviours": 835, "secs": 0.0, "N": 0, "rep": 4, "k": 8, "calls": 3, "expr": "SUB(x, T6(SUB(0, x)))"}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": true, "apps": 787, "behaviours": 342, "secs": 0.0, "N": 0, "rep": 4, "k": 8, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand12", "lib": 11, "found": true, "apps": 161, "behaviours": 67, "secs": 0.0, "N": 0, "rep": 4, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand12", "lib": 11, "found": true, "apps": 991, "behaviours": 379, "secs": 0.0, "N": 0, "rep": 4, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": true, "apps": 166, "behaviours": 77, "secs": 0.0, "N": 0, "rep": 5, "k": 8, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": true, "apps": 16428, "behaviours": 9808, "secs": 0.03, "N": 0, "rep": 5, "k": 8, "calls": 4, "expr": "XOR(1, ADD(y, XOR(1, T3(x))))"}
+{"task": "T7", "label": "rand12", "lib": 11, "found": true, "apps": 252, "behaviours": 83, "secs": 0.0, "N": 0, "rep": 5, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand12", "lib": 11, "found": true, "apps": 527, "behaviours": 218, "secs": 0.0, "N": 0, "rep": 5, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": true, "apps": 1756, "behaviours": 669, "secs": 0.0, "N": 0, "rep": 6, "k": 8, "calls": 3, "expr": "ADD(x, T3(D(x)))"}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": true, "apps": 449, "behaviours": 202, "secs": 0.0, "N": 0, "rep": 6, "k": 8, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand12", "lib": 11, "found": true, "apps": 330, "behaviours": 111, "secs": 0.0, "N": 0, "rep": 6, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand12", "lib": 11, "found": true, "apps": 701, "behaviours": 263, "secs": 0.0, "N": 0, "rep": 6, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": true, "apps": 9025, "behaviours": 3433, "secs": 0.02, "N": 0, "rep": 7, "k": 8, "calls": 4, "expr": "SUB(x, NEG(D(T3(x))))"}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": true, "apps": 440, "behaviours": 189, "secs": 0.0, "N": 0, "rep": 7, "k": 8, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand12", "lib": 11, "found": true, "apps": 330, "behaviours": 120, "secs": 0.0, "N": 0, "rep": 7, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand12", "lib": 11, "found": true, "apps": 1136, "behaviours": 443, "secs": 0.0, "N": 0, "rep": 7, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": true, "apps": 94, "behaviours": 43, "secs": 0.0, "N": 0, "rep": 8, "k": 8, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": true, "apps": 689, "behaviours": 301, "secs": 0.0, "N": 0, "rep": 8, "k": 8, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand12", "lib": 11, "found": true, "apps": 434, "behaviours": 139, "secs": 0.0, "N": 0, "rep": 8, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand12", "lib": 11, "found": true, "apps": 875, "behaviours": 356, "secs": 0.0, "N": 0, "rep": 8, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": true, "apps": 265, "behaviours": 93, "secs": 0.0, "N": 0, "rep": 9, "k": 8, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": true, "apps": 3662, "behaviours": 1813, "secs": 0.01, "N": 0, "rep": 9, "k": 8, "calls": 3, "expr": "SUB(x, SUB(y, ADD(x, x)))"}
+{"task": "T7", "label": "rand12", "lib": 11, "found": true, "apps": 317, "behaviours": 102, "secs": 0.0, "N": 0, "rep": 9, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand12", "lib": 11, "found": true, "apps": 701, "behaviours": 289, "secs": 0.0, "N": 0, "rep": 9, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": true, "apps": 127, "behaviours": 56, "secs": 0.0, "N": 0, "rep": 10, "k": 8, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": true, "apps": 3200, "behaviours": 1721, "secs": 0.01, "N": 0, "rep": 10, "k": 8, "calls": 3, "expr": "ADD(x, ADD(x, SUB(x, y)))"}
+{"task": "T7", "label": "rand12", "lib": 11, "found": true, "apps": 200, "behaviours": 79, "secs": 0.0, "N": 0, "rep": 10, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand12", "lib": 11, "found": true, "apps": 1165, "behaviours": 460, "secs": 0.0, "N": 0, "rep": 10, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": true, "apps": 952, "behaviours": 276, "secs": 0.0, "N": 0, "rep": 11, "k": 8, "calls": 3, "expr": "ADD(x, T3(ADD(x, x)))"}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": true, "apps": 250, "behaviours": 87, "secs": 0.0, "N": 0, "rep": 11, "k": 8, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand12", "lib": 11, "found": true, "apps": 304, "behaviours": 102, "secs": 0.0, "N": 0, "rep": 11, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand12", "lib": 11, "found": true, "apps": 585, "behaviours": 239, "secs": 0.0, "N": 0, "rep": 11, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": true, "apps": 78, "behaviours": 26, "secs": 0.0, "N": 0, "rep": 12, "k": 8, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": true, "apps": 2141, "behaviours": 1045, "secs": 0.01, "N": 0, "rep": 12, "k": 8, "calls": 3, "expr": "ADD(x, ADD(x, SUB(x, y)))"}
+{"task": "T7", "label": "rand12", "lib": 11, "found": true, "apps": 265, "behaviours": 90, "secs": 0.0, "N": 0, "rep": 12, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand12", "lib": 11, "found": true, "apps": 324, "behaviours": 131, "secs": 0.0, "N": 0, "rep": 12, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": false, "apps": 933719, "behaviours": 350000, "secs": 1.79, "N": 0, "rep": 13, "k": 8}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": false, "apps": 866334, "behaviours": 350000, "secs": 1.59, "N": 0, "rep": 13, "k": 8}
+{"task": "T7", "label": "rand12", "lib": 11, "found": true, "apps": 213, "behaviours": 67, "secs": 0.0, "N": 0, "rep": 13, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand12", "lib": 11, "found": true, "apps": 324, "behaviours": 131, "secs": 0.0, "N": 0, "rep": 13, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": true, "apps": 72, "behaviours": 26, "secs": 0.0, "N": 0, "rep": 14, "k": 8, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": true, "apps": 591, "behaviours": 241, "secs": 0.0, "N": 0, "rep": 14, "k": 8, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand12", "lib": 11, "found": true, "apps": 109, "behaviours": 43, "secs": 0.0, "N": 0, "rep": 14, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand12", "lib": 11, "found": true, "apps": 701, "behaviours": 296, "secs": 0.0, "N": 0, "rep": 14, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": true, "apps": 219, "behaviours": 81, "secs": 0.0, "N": 0, "rep": 15, "k": 8, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": true, "apps": 6714, "behaviours": 2832, "secs": 0.01, "N": 0, "rep": 15, "k": 8, "calls": 3, "expr": "ADD(T3(x), NEG(y))"}
+{"task": "T7", "label": "rand12", "lib": 11, "found": true, "apps": 291, "behaviours": 108, "secs": 0.0, "N": 0, "rep": 15, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand12", "lib": 11, "found": true, "apps": 1107, "behaviours": 429, "secs": 0.0, "N": 0, "rep": 15, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": true, "apps": 122, "behaviours": 47, "secs": 0.0, "N": 0, "rep": 16, "k": 8, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": true, "apps": 4081, "behaviours": 2039, "secs": 0.01, "N": 0, "rep": 16, "k": 8, "calls": 3, "expr": "ADD(x, ADD(x, SUB(x, y)))"}
+{"task": "T7", "label": "rand12", "lib": 11, "found": true, "apps": 434, "behaviours": 139, "secs": 0.0, "N": 0, "rep": 16, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand12", "lib": 11, "found": true, "apps": 353, "behaviours": 154, "secs": 0.0, "N": 0, "rep": 16, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": true, "apps": 921, "behaviours": 380, "secs": 0.0, "N": 0, "rep": 17, "k": 8, "calls": 3, "expr": "SUB(x, SUB(0, T6(x)))"}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": true, "apps": 3673, "behaviours": 1862, "secs": 0.01, "N": 0, "rep": 17, "k": 8, "calls": 3, "expr": "SUB(x, SUB(y, D(x)))"}
+{"task": "T7", "label": "rand12", "lib": 11, "found": true, "apps": 265, "behaviours": 92, "secs": 0.0, "N": 0, "rep": 17, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand12", "lib": 11, "found": true, "apps": 933, "behaviours": 348, "secs": 0.0, "N": 0, "rep": 17, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": true, "apps": 193, "behaviours": 62, "secs": 0.0, "N": 0, "rep": 18, "k": 8, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": true, "apps": 384, "behaviours": 158, "secs": 0.0, "N": 0, "rep": 18, "k": 8, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand12", "lib": 11, "found": true, "apps": 278, "behaviours": 97, "secs": 0.0, "N": 0, "rep": 18, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand12", "lib": 11, "found": true, "apps": 382, "behaviours": 177, "secs": 0.0, "N": 0, "rep": 18, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": true, "apps": 315, "behaviours": 116, "secs": 0.0, "N": 0, "rep": 19, "k": 8, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": true, "apps": 338, "behaviours": 170, "secs": 0.0, "N": 0, "rep": 19, "k": 8, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand12", "lib": 11, "found": true, "apps": 421, "behaviours": 134, "secs": 0.0, "N": 0, "rep": 19, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand12", "lib": 11, "found": true, "apps": 643, "behaviours": 282, "secs": 0.0, "N": 0, "rep": 19, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": true, "apps": 942, "behaviours": 325, "secs": 0.0, "N": 0, "rep": 20, "k": 8, "calls": 3, "expr": "ADD(x, ADD(x, T5(x)))"}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": true, "apps": 624, "behaviours": 235, "secs": 0.0, "N": 0, "rep": 20, "k": 8, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand12", "lib": 11, "found": true, "apps": 161, "behaviours": 62, "secs": 0.0, "N": 0, "rep": 20, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand12", "lib": 11, "found": true, "apps": 1136, "behaviours": 443, "secs": 0.0, "N": 0, "rep": 20, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": true, "apps": 2468, "behaviours": 897, "secs": 0.0, "N": 0, "rep": 21, "k": 8, "calls": 3, "expr": "SUB(x, T6(SUB(0, x)))"}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": true, "apps": 768, "behaviours": 345, "secs": 0.0, "N": 0, "rep": 21, "k": 8, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand12", "lib": 11, "found": true, "apps": 226, "behaviours": 78, "secs": 0.0, "N": 0, "rep": 21, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand12", "lib": 11, "found": true, "apps": 382, "behaviours": 174, "secs": 0.0, "N": 0, "rep": 21, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": false, "apps": 994600, "behaviours": 350000, "secs": 1.86, "N": 0, "rep": 22, "k": 8}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": false, "apps": 865448, "behaviours": 350000, "secs": 1.73, "N": 0, "rep": 22, "k": 8}
+{"task": "T7", "label": "rand12", "lib": 11, "found": true, "apps": 135, "behaviours": 59, "secs": 0.0, "N": 0, "rep": 22, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand12", "lib": 11, "found": true, "apps": 1049, "behaviours": 416, "secs": 0.0, "N": 0, "rep": 22, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": true, "apps": 180, "behaviours": 85, "secs": 0.0, "N": 0, "rep": 23, "k": 8, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": true, "apps": 4929, "behaviours": 2697, "secs": 0.01, "N": 0, "rep": 23, "k": 8, "calls": 3, "expr": "ADD(T3(x), NEG(y))"}
+{"task": "T7", "label": "rand12", "lib": 11, "found": true, "apps": 226, "behaviours": 78, "secs": 0.0, "N": 0, "rep": 23, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand12", "lib": 11, "found": true, "apps": 324, "behaviours": 131, "secs": 0.0, "N": 0, "rep": 23, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": true, "apps": 1308, "behaviours": 533, "secs": 0.0, "N": 0, "rep": 24, "k": 8, "calls": 3, "expr": "SUB(x, NEG(T6(x)))"}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": true, "apps": 493, "behaviours": 227, "secs": 0.0, "N": 0, "rep": 24, "k": 8, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand12", "lib": 11, "found": true, "apps": 291, "behaviours": 97, "secs": 0.0, "N": 0, "rep": 24, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand12", "lib": 11, "found": true, "apps": 469, "behaviours": 198, "secs": 0.0, "N": 0, "rep": 24, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": true, "apps": 1771, "behaviours": 627, "secs": 0.0, "N": 0, "rep": 25, "k": 8, "calls": 3, "expr": "ADD(x, T3(ADD(x, x)))"}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": true, "apps": 274, "behaviours": 111, "secs": 0.0, "N": 0, "rep": 25, "k": 8, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand12", "lib": 11, "found": true, "apps": 356, "behaviours": 119, "secs": 0.0, "N": 0, "rep": 25, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand12", "lib": 11, "found": true, "apps": 353, "behaviours": 157, "secs": 0.0, "N": 0, "rep": 25, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": true, "apps": 1128, "behaviours": 480, "secs": 0.0, "N": 0, "rep": 26, "k": 8, "calls": 3, "expr": "ADD(x, T3(ADD(x, x)))"}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": true, "apps": 964, "behaviours": 366, "secs": 0.0, "N": 0, "rep": 26, "k": 8, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand12", "lib": 11, "found": true, "apps": 226, "behaviours": 78, "secs": 0.0, "N": 0, "rep": 26, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand12", "lib": 11, "found": true, "apps": 324, "behaviours": 131, "secs": 0.0, "N": 0, "rep": 26, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": false, "apps": 941361, "behaviours": 350000, "secs": 1.79, "N": 0, "rep": 27, "k": 8}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": false, "apps": 756149, "behaviours": 350000, "secs": 1.55, "N": 0, "rep": 27, "k": 8}
+{"task": "T7", "label": "rand12", "lib": 11, "found": true, "apps": 187, "behaviours": 62, "secs": 0.0, "N": 0, "rep": 27, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand12", "lib": 11, "found": true, "apps": 324, "behaviours": 131, "secs": 0.0, "N": 0, "rep": 27, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": true, "apps": 495, "behaviours": 179, "secs": 0.0, "N": 0, "rep": 28, "k": 8, "calls": 3, "expr": "ADD(x, ADD(x, T5(x)))"}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": true, "apps": 1990, "behaviours": 922, "secs": 0.0, "N": 0, "rep": 28, "k": 8, "calls": 3, "expr": "ADD(x, ADD(x, SUB(x, y)))"}
+{"task": "T7", "label": "rand12", "lib": 11, "found": true, "apps": 343, "behaviours": 106, "secs": 0.0, "N": 0, "rep": 28, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand12", "lib": 11, "found": true, "apps": 701, "behaviours": 271, "secs": 0.0, "N": 0, "rep": 28, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": true, "apps": 432, "behaviours": 135, "secs": 0.0, "N": 0, "rep": 29, "k": 8, "calls": 3, "expr": "ADD(x, T3(ADD(x, x)))"}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": true, "apps": 668, "behaviours": 223, "secs": 0.0, "N": 0, "rep": 29, "k": 8, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand12", "lib": 11, "found": true, "apps": 252, "behaviours": 79, "secs": 0.0, "N": 0, "rep": 29, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "rand12", "lib": 11, "found": true, "apps": 324, "behaviours": 131, "secs": 0.0, "N": 0, "rep": 29, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": false, "apps": 95168, "behaviours": 19181, "secs": 0.22, "N": 64, "rep": 0, "k": 8}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": false, "apps": 238583, "behaviours": 37294, "secs": 0.45, "N": 64, "rep": 0, "k": 8}
+{"task": "T7", "label": "rand12", "lib": 12, "found": false, "apps": 1951544, "behaviours": 350000, "secs": 4.26, "N": 64, "rep": 0, "k": 12}
+{"task": "T3mB", "label": "rand12", "lib": 12, "found": false, "apps": 1858358, "behaviours": 350000, "secs": 3.93, "N": 64, "rep": 0, "k": 12}
+{"task": "T7", "label": "rand8", "lib": 8, "found": false, "apps": 1146771, "behaviours": 247699, "secs": 2.13, "N": 64, "rep": 1, "k": 8}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": false, "apps": 970170, "behaviours": 350000, "secs": 2.0, "N": 64, "rep": 1, "k": 8}
+{"task": "T7", "label": "rand12", "lib": 12, "found": false, "apps": 1537510, "behaviours": 350000, "secs": 3.23, "N": 64, "rep": 1, "k": 12}
+{"task": "T3mB", "label": "rand12", "lib": 12, "found": false, "apps": 2342456, "behaviours": 350000, "secs": 4.74, "N": 64, "rep": 1, "k": 12}
+{"task": "T7", "label": "rand8", "lib": 8, "found": true, "apps": 1008, "behaviours": 517, "secs": 0.0, "N": 64, "rep": 2, "k": 8, "calls": 3, "expr": "SUB(x, SUB(0, T6(x)))"}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": true, "apps": 3090, "behaviours": 1855, "secs": 0.01, "N": 64, "rep": 2, "k": 8, "calls": 3, "expr": "SUB(x, SUB(y, R375094(x)))"}
+{"task": "T7", "label": "rand12", "lib": 12, "found": false, "apps": 1801092, "behaviours": 182835, "secs": 3.34, "N": 64, "rep": 2, "k": 12}
+{"task": "T3mB", "label": "rand12", "lib": 12, "found": false, "apps": 2108281, "behaviours": 350000, "secs": 4.62, "N": 64, "rep": 2, "k": 12}
+{"task": "T7", "label": "rand8", "lib": 8, "found": true, "apps": 16201, "behaviours": 2035, "secs": 0.03, "N": 64, "rep": 3, "k": 8, "calls": 4, "expr": "ADD(x, R901145(ADD(x, R901145(x, x)), x))"}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": true, "apps": 118560, "behaviours": 18798, "secs": 0.25, "N": 64, "rep": 3, "k": 8, "calls": 4, "expr": "ADD(x, R459349(0, ADD(y, R475673(x, x))))"}
+{"task": "T7", "label": "rand12", "lib": 12, "found": false, "apps": 1753824, "behaviours": 350000, "secs": 4.24, "N": 64, "rep": 3, "k": 12}
+{"task": "T3mB", "label": "rand12", "lib": 12, "found": false, "apps": 979300, "behaviours": 350000, "secs": 2.63, "N": 64, "rep": 3, "k": 12}
+{"task": "T7", "label": "rand8", "lib": 8, "found": false, "apps": 2380397, "behaviours": 350000, "secs": 5.45, "N": 64, "rep": 4, "k": 8}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": false, "apps": 2031342, "behaviours": 350000, "secs": 5.11, "N": 64, "rep": 4, "k": 8}
+{"task": "T7", "label": "rand12", "lib": 12, "found": true, "apps": 46292, "behaviours": 8168, "secs": 0.1, "N": 64, "rep": 4, "k": 12, "calls": 4, "expr": "SUB(R755876(R755876(R755876(x, x), x), x), x)"}
+{"task": "T3mB", "label": "rand12", "lib": 12, "found": true, "apps": 22908, "behaviours": 5944, "secs": 0.05, "N": 64, "rep": 4, "k": 12, "calls": 3, "expr": "SUB(x, SUB(y, R755876(x, x)))"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": false, "apps": 1240953, "behaviours": 190973, "secs": 2.7, "N": 64, "rep": 5, "k": 8}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": false, "apps": 3214635, "behaviours": 350000, "secs": 5.74, "N": 64, "rep": 5, "k": 8}
+{"task": "T7", "label": "rand12", "lib": 12, "found": false, "apps": 577980, "behaviours": 44283, "secs": 0.95, "N": 64, "rep": 5, "k": 12}
+{"task": "T3mB", "label": "rand12", "lib": 12, "found": false, "apps": 3808146, "behaviours": 289077, "secs": 6.61, "N": 64, "rep": 5, "k": 12}
+{"task": "T7", "label": "rand8", "lib": 8, "found": true, "apps": 1078, "behaviours": 677, "secs": 0.0, "N": 64, "rep": 6, "k": 8, "calls": 3, "expr": "SUB(x, T6(SUB(0, x)))"}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": true, "apps": 2976, "behaviours": 2067, "secs": 0.01, "N": 64, "rep": 6, "k": 8, "calls": 3, "expr": "SUB(x, SUB(SUB(y, x), x))"}
+{"task": "T7", "label": "rand12", "lib": 12, "found": false, "apps": 2088475, "behaviours": 350000, "secs": 3.89, "N": 64, "rep": 6, "k": 12}
+{"task": "T3mB", "label": "rand12", "lib": 12, "found": false, "apps": 2550062, "behaviours": 350000, "secs": 4.8, "N": 64, "rep": 6, "k": 12}
+{"task": "T7", "label": "rand8", "lib": 8, "found": false, "apps": 1341838, "behaviours": 350000, "secs": 3.12, "N": 64, "rep": 7, "k": 8}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": false, "apps": 922420, "behaviours": 350000, "secs": 2.34, "N": 64, "rep": 7, "k": 8}
+{"task": "T7", "label": "rand12", "lib": 12, "found": false, "apps": 1247120, "behaviours": 350000, "secs": 2.91, "N": 64, "rep": 7, "k": 12}
+{"task": "T3mB", "label": "rand12", "lib": 12, "found": false, "apps": 896013, "behaviours": 350000, "secs": 2.04, "N": 64, "rep": 7, "k": 12}
+{"task": "T7", "label": "rand8", "lib": 8, "found": false, "apps": 1725796, "behaviours": 276537, "secs": 3.41, "N": 64, "rep": 8, "k": 8}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": false, "apps": 4569829, "behaviours": 350000, "secs": 8.49, "N": 64, "rep": 8, "k": 8}
+{"task": "T7", "label": "rand12", "lib": 12, "found": false, "apps": 2148044, "behaviours": 350000, "secs": 4.3, "N": 64, "rep": 8, "k": 12}
+{"task": "T3mB", "label": "rand12", "lib": 12, "found": false, "apps": 1986516, "behaviours": 350000, "secs": 3.86, "N": 64, "rep": 8, "k": 12}
+{"task": "T7", "label": "rand8", "lib": 8, "found": false, "apps": 395633, "behaviours": 83081, "secs": 0.81, "N": 64, "rep": 9, "k": 8}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": false, "apps": 862511, "behaviours": 350000, "secs": 1.88, "N": 64, "rep": 9, "k": 8}
+{"task": "T7", "label": "rand12", "lib": 12, "found": false, "apps": 1261450, "behaviours": 350000, "secs": 2.69, "N": 64, "rep": 9, "k": 12}
+{"task": "T3mB", "label": "rand12", "lib": 12, "found": false, "apps": 812301, "behaviours": 350000, "secs": 1.85, "N": 64, "rep": 9, "k": 12}
+{"task": "T7", "label": "rand8", "lib": 8, "found": false, "apps": 41168, "behaviours": 1635, "secs": 0.06, "N": 64, "rep": 10, "k": 8}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": false, "apps": 124484, "behaviours": 3204, "secs": 0.19, "N": 64, "rep": 10, "k": 8}
+{"task": "T7", "label": "rand12", "lib": 12, "found": false, "apps": 1788776, "behaviours": 211578, "secs": 3.28, "N": 64, "rep": 10, "k": 12}
+{"task": "T3mB", "label": "rand12", "lib": 12, "found": false, "apps": 2928655, "behaviours": 350000, "secs": 5.83, "N": 64, "rep": 10, "k": 12}
+{"task": "T7", "label": "rand8", "lib": 8, "found": false, "apps": 114838, "behaviours": 3604, "secs": 0.19, "N": 64, "rep": 11, "k": 8}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": false, "apps": 359684, "behaviours": 7080, "secs": 0.62, "N": 64, "rep": 11, "k": 8}
+{"task": "T7", "label": "rand12", "lib": 12, "found": false, "apps": 1026561, "behaviours": 195788, "secs": 1.94, "N": 64, "rep": 11, "k": 12}
+{"task": "T3mB", "label": "rand12", "lib": 12, "found": false, "apps": 1093950, "behaviours": 350000, "secs": 2.27, "N": 64, "rep": 11, "k": 12}
+{"task": "T7", "label": "rand8", "lib": 8, "found": false, "apps": 142979, "behaviours": 9702, "secs": 0.24, "N": 64, "rep": 12, "k": 8}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": false, "apps": 415304, "behaviours": 18962, "secs": 0.68, "N": 64, "rep": 12, "k": 8}
+{"task": "T7", "label": "rand12", "lib": 12, "found": false, "apps": 1687148, "behaviours": 350000, "secs": 3.33, "N": 64, "rep": 12, "k": 12}
+{"task": "T3mB", "label": "rand12", "lib": 12, "found": false, "apps": 1288625, "behaviours": 350000, "secs": 2.7, "N": 64, "rep": 12, "k": 12}
+{"task": "T7", "label": "rand8", "lib": 8, "found": false, "apps": 770384, "behaviours": 124719, "secs": 1.41, "N": 64, "rep": 13, "k": 8}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": false, "apps": 3329944, "behaviours": 350000, "secs": 5.5, "N": 64, "rep": 13, "k": 8}
+{"task": "T7", "label": "rand12", "lib": 12, "found": false, "apps": 775048, "behaviours": 350000, "secs": 1.79, "N": 64, "rep": 13, "k": 12}
+{"task": "T3mB", "label": "rand12", "lib": 12, "found": false, "apps": 561559, "behaviours": 350000, "secs": 1.45, "N": 64, "rep": 13, "k": 12}
+{"task": "T7", "label": "rand8", "lib": 8, "found": false, "apps": 855816, "behaviours": 150292, "secs": 1.58, "N": 64, "rep": 14, "k": 8}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": false, "apps": 3165441, "behaviours": 350000, "secs": 5.54, "N": 64, "rep": 14, "k": 8}
+{"task": "T7", "label": "rand12", "lib": 12, "found": false, "apps": 1454447, "behaviours": 350000, "secs": 2.71, "N": 64, "rep": 14, "k": 12}
+{"task": "T3mB", "label": "rand12", "lib": 12, "found": false, "apps": 1217505, "behaviours": 350000, "secs": 2.38, "N": 64, "rep": 14, "k": 12}
+{"task": "T7", "label": "rand8", "lib": 8, "found": false, "apps": 1677042, "behaviours": 350000, "secs": 3.11, "N": 64, "rep": 15, "k": 8}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": false, "apps": 1061923, "behaviours": 350000, "secs": 2.2, "N": 64, "rep": 15, "k": 8}
+{"task": "T7", "label": "rand12", "lib": 12, "found": true, "apps": 10957, "behaviours": 2804, "secs": 0.02, "N": 64, "rep": 15, "k": 12, "calls": 4, "expr": "ADD(x, R127514(ADD(x, R127514(x))))"}
+{"task": "T3mB", "label": "rand12", "lib": 12, "found": true, "apps": 429686, "behaviours": 81022, "secs": 0.83, "N": 64, "rep": 15, "k": 12, "calls": 5, "expr": "ADD(x, ADD(x, ADD(x, XOR(1, ADD(y, 1)))))"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": false, "apps": 392812, "behaviours": 41661, "secs": 0.64, "N": 64, "rep": 16, "k": 8}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": false, "apps": 3774511, "behaviours": 350000, "secs": 6.75, "N": 64, "rep": 16, "k": 8}
+{"task": "T7", "label": "rand12", "lib": 12, "found": true, "apps": 41538, "behaviours": 6131, "secs": 0.08, "N": 64, "rep": 16, "k": 12, "calls": 4, "expr": "SUB(R187129(R187129(R187129(x, x), x), x), x)"}
+{"task": "T3mB", "label": "rand12", "lib": 12, "found": true, "apps": 16445, "behaviours": 2725, "secs": 0.03, "N": 64, "rep": 16, "k": 12, "calls": 3, "expr": "SUB(x, SUB(y, R187129(x, x)))"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": false, "apps": 1379019, "behaviours": 350000, "secs": 3.09, "N": 64, "rep": 17, "k": 8}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": false, "apps": 1128049, "behaviours": 350000, "secs": 2.64, "N": 64, "rep": 17, "k": 8}
+{"task": "T7", "label": "rand12", "lib": 12, "found": false, "apps": 1425670, "behaviours": 350000, "secs": 2.84, "N": 64, "rep": 17, "k": 12}
+{"task": "T3mB", "label": "rand12", "lib": 12, "found": false, "apps": 963507, "behaviours": 350000, "secs": 2.14, "N": 64, "rep": 17, "k": 12}
+{"task": "T7", "label": "rand8", "lib": 8, "found": false, "apps": 647297, "behaviours": 229392, "secs": 1.42, "N": 64, "rep": 18, "k": 8}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": false, "apps": 560821, "behaviours": 350000, "secs": 1.41, "N": 64, "rep": 18, "k": 8}
+{"task": "T7", "label": "rand12", "lib": 12, "found": false, "apps": 2736799, "behaviours": 350000, "secs": 5.24, "N": 64, "rep": 18, "k": 12}
+{"task": "T3mB", "label": "rand12", "lib": 12, "found": false, "apps": 2341919, "behaviours": 350000, "secs": 4.59, "N": 64, "rep": 18, "k": 12}
+{"task": "T7", "label": "rand8", "lib": 8, "found": false, "apps": 319282, "behaviours": 34215, "secs": 0.52, "N": 64, "rep": 19, "k": 8}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": false, "apps": 1320308, "behaviours": 350000, "secs": 2.72, "N": 64, "rep": 19, "k": 8}
+{"task": "T7", "label": "rand12", "lib": 12, "found": false, "apps": 1137738, "behaviours": 192541, "secs": 2.02, "N": 64, "rep": 19, "k": 12}
+{"task": "T3mB", "label": "rand12", "lib": 12, "found": false, "apps": 3040778, "behaviours": 350000, "secs": 5.07, "N": 64, "rep": 19, "k": 12}
+{"task": "T7", "label": "rand8", "lib": 8, "found": false, "apps": 344345, "behaviours": 32103, "secs": 0.56, "N": 64, "rep": 20, "k": 8}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": false, "apps": 3595408, "behaviours": 350000, "secs": 6.57, "N": 64, "rep": 20, "k": 8}
+{"task": "T7", "label": "rand12", "lib": 12, "found": true, "apps": 41043, "behaviours": 9058, "secs": 0.11, "N": 64, "rep": 20, "k": 12, "calls": 4, "expr": "SUB(x, R237779(x, T3(SUB(0, x))))"}
+{"task": "T3mB", "label": "rand12", "lib": 12, "found": true, "apps": 1038, "behaviours": 296, "secs": 0.0, "N": 64, "rep": 20, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": true, "apps": 95036, "behaviours": 5551, "secs": 0.15, "N": 64, "rep": 21, "k": 8, "calls": 6, "expr": "ADD(x, ADD(x, ADD(x, ADD(x, ADD(x, ADD(x, x))))))"}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": true, "apps": 28704, "behaviours": 3048, "secs": 0.05, "N": 64, "rep": 21, "k": 8, "calls": 4, "expr": "ADD(x, ADD(x, ADD(x, NEG(y))))"}
+{"task": "T7", "label": "rand12", "lib": 12, "found": true, "apps": 38014, "behaviours": 5974, "secs": 0.06, "N": 64, "rep": 21, "k": 12, "calls": 4, "expr": "ADD(x, D(ADD(x, D(x))))"}
+{"task": "T3mB", "label": "rand12", "lib": 12, "found": true, "apps": 248274, "behaviours": 47136, "secs": 0.45, "N": 64, "rep": 21, "k": 12, "calls": 4, "expr": "ADD(x, R108159(x, ADD(y, R74034(1, x))))"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": true, "apps": 29171, "behaviours": 4886, "secs": 0.05, "N": 64, "rep": 22, "k": 8, "calls": 4, "expr": "SUB(R992809(R992809(R992809(x, x), x), x), x)"}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": true, "apps": 9545, "behaviours": 1396, "secs": 0.02, "N": 64, "rep": 22, "k": 8, "calls": 3, "expr": "SUB(x, SUB(y, R992809(x, x)))"}
+{"task": "T7", "label": "rand12", "lib": 12, "found": true, "apps": 18834, "behaviours": 2193, "secs": 0.03, "N": 64, "rep": 22, "k": 12, "calls": 4, "expr": "SUB(R370976(R370976(R370976(x, x), x), x), x)"}
+{"task": "T3mB", "label": "rand12", "lib": 12, "found": true, "apps": 10434, "behaviours": 1484, "secs": 0.02, "N": 64, "rep": 22, "k": 12, "calls": 3, "expr": "SUB(x, SUB(y, R370976(x, x)))"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": false, "apps": 39666, "behaviours": 2461, "secs": 0.06, "N": 64, "rep": 23, "k": 8}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": false, "apps": 102255, "behaviours": 4562, "secs": 0.16, "N": 64, "rep": 23, "k": 8}
+{"task": "T7", "label": "rand12", "lib": 12, "found": false, "apps": 550697, "behaviours": 39224, "secs": 0.91, "N": 64, "rep": 23, "k": 12}
+{"task": "T3mB", "label": "rand12", "lib": 12, "found": false, "apps": 2870040, "behaviours": 350000, "secs": 5.12, "N": 64, "rep": 23, "k": 12}
+{"task": "T7", "label": "rand8", "lib": 8, "found": false, "apps": 69446, "behaviours": 4950, "secs": 0.11, "N": 64, "rep": 24, "k": 8}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": false, "apps": 1371302, "behaviours": 119219, "secs": 2.55, "N": 64, "rep": 24, "k": 8}
+{"task": "T7", "label": "rand12", "lib": 12, "found": true, "apps": 6586, "behaviours": 2307, "secs": 0.01, "N": 64, "rep": 24, "k": 12, "calls": 4, "expr": "ADD(x, R202022(ADD(x, ADD(x, x))))"}
+{"task": "T3mB", "label": "rand12", "lib": 12, "found": true, "apps": 380868, "behaviours": 146428, "secs": 0.84, "N": 64, "rep": 24, "k": 12, "calls": 5, "expr": "ADD(x, ADD(x, ADD(x, R343083(x, ADD(y, 1)))))"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": false, "apps": 19632, "behaviours": 8744, "secs": 0.04, "N": 64, "rep": 25, "k": 8}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": false, "apps": 38224, "behaviours": 17175, "secs": 0.07, "N": 64, "rep": 25, "k": 8}
+{"task": "T7", "label": "rand12", "lib": 12, "found": false, "apps": 2898855, "behaviours": 350000, "secs": 5.61, "N": 64, "rep": 25, "k": 12}
+{"task": "T3mB", "label": "rand12", "lib": 12, "found": false, "apps": 2806136, "behaviours": 350000, "secs": 5.27, "N": 64, "rep": 25, "k": 12}
+{"task": "T7", "label": "rand8", "lib": 8, "found": false, "apps": 1046912, "behaviours": 201044, "secs": 1.74, "N": 64, "rep": 26, "k": 8}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": false, "apps": 1145460, "behaviours": 350000, "secs": 2.56, "N": 64, "rep": 26, "k": 8}
+{"task": "T7", "label": "rand12", "lib": 12, "found": false, "apps": 4624135, "behaviours": 350000, "secs": 7.62, "N": 64, "rep": 26, "k": 12}
+{"task": "T3mB", "label": "rand12", "lib": 12, "found": false, "apps": 2997920, "behaviours": 350000, "secs": 5.24, "N": 64, "rep": 26, "k": 12}
+{"task": "T7", "label": "rand8", "lib": 8, "found": false, "apps": 862090, "behaviours": 191071, "secs": 1.45, "N": 64, "rep": 27, "k": 8}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": false, "apps": 1168968, "behaviours": 350000, "secs": 2.0, "N": 64, "rep": 27, "k": 8}
+{"task": "T7", "label": "rand12", "lib": 12, "found": false, "apps": 1292512, "behaviours": 350000, "secs": 2.62, "N": 64, "rep": 27, "k": 12}
+{"task": "T3mB", "label": "rand12", "lib": 12, "found": false, "apps": 848231, "behaviours": 350000, "secs": 1.88, "N": 64, "rep": 27, "k": 12}
+{"task": "T7", "label": "rand8", "lib": 8, "found": false, "apps": 2013646, "behaviours": 350000, "secs": 3.57, "N": 64, "rep": 28, "k": 8}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": false, "apps": 1747779, "behaviours": 350000, "secs": 3.22, "N": 64, "rep": 28, "k": 8}
+{"task": "T7", "label": "rand12", "lib": 12, "found": true, "apps": 1353, "behaviours": 746, "secs": 0.0, "N": 64, "rep": 28, "k": 12, "calls": 3, "expr": "SUB(x, T6(SUB(0, x)))"}
+{"task": "T3mB", "label": "rand12", "lib": 12, "found": true, "apps": 4976, "behaviours": 3332, "secs": 0.01, "N": 64, "rep": 28, "k": 12, "calls": 3, "expr": "SUB(x, SUB(y, R389767(0, x)))"}
+{"task": "T7", "label": "rand8", "lib": 8, "found": false, "apps": 170877, "behaviours": 13457, "secs": 0.28, "N": 64, "rep": 29, "k": 8}
+{"task": "T3mB", "label": "rand8", "lib": 8, "found": false, "apps": 457531, "behaviours": 25739, "secs": 0.82, "N": 64, "rep": 29, "k": 8}
+{"task": "T7", "label": "rand12", "lib": 12, "found": false, "apps": 965440, "behaviours": 350000, "secs": 2.54, "N": 64, "rep": 29, "k": 12}
+{"task": "T3mB", "label": "rand12", "lib": 12, "found": false, "apps": 625704, "behaviours": 350000, "secs": 1.66, "N": 64, "rep": 29, "k": 12}

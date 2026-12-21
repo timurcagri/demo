@@ -1,0 +1,12 @@
+{"task": "RUNPAR", "bits": 27, "code": 15884549, "n_instr": 4, "loop": true, "prog": "IN r1; r0=lut0110(r1,r0); OUT r0; JNZ r3,0", "scanned_upper": 268435440, "secs": 20.3}
+{"task": "SEEN1", "bits": 27, "code": 15917317, "n_instr": 4, "loop": true, "prog": "IN r1; r0=lut1110(r1,r0); OUT r0; JNZ r3,0", "scanned_upper": 268435440, "secs": 20.2}
+{"task": "ALLONE", "bits": 26, "code": 16287589, "n_instr": 5, "loop": true, "prog": "IN r1; OUT r1; JNZ r1,0; IN r0; JNZ r3,1", "scanned_upper": 134217712, "secs": 9.8}
+{"task": "DIFF", "bits": null, "maxbits": 30, "scanned_upper": 2147483632, "secs": 172.7}
+{"task": "MOD3Z", "bits": null, "maxbits": 30, "scanned_upper": 2147483632, "secs": 181.5}
+{"task": "MOD4HI", "bits": null, "maxbits": 30, "scanned_upper": 2147483632, "secs": 198.7}
+{"task": "CLK3", "bits": null, "maxbits": 30, "scanned_upper": 2147483632, "secs": 155.4}
+{"task": "CLK2XOR", "bits": null, "maxbits": 30, "scanned_upper": 2147483632, "secs": 209.0}
+{"task": "NEG1", "bits": null, "maxbits": 30, "scanned_upper": 2147483632, "secs": 178.7}
+{"task": "DOUBLE", "bits": 19, "code": 61985, "n_instr": 4, "loop": true, "prog": "IN r0; OUT r0; OUT r0; JNZ r3,0", "scanned_upper": 1048560, "secs": 0.3}
+{"task": "PAIRXOR", "bits": null, "maxbits": 30, "scanned_upper": 2147483632, "secs": 192.3}
+{"task": "DROPODD", "bits": 19, "code": 61729, "n_instr": 4, "loop": true, "prog": "IN r0; OUT r0; IN r0; JNZ r3,0", "scanned_upper": 1048560, "secs": 0.2}

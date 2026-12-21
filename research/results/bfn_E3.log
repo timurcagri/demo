@@ -1,0 +1,76 @@
+usage from earlier solutions: {'ADD': 2, 'D': 4, 'T3': 1}
+{"task": "T7", "label": "bloat", "lib": 11, "found": true, "apps": 304, "behaviours": 101, "secs": 0.0, "N": 0, "seed": 0, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T7", "label": "ws8", "lib": 8, "found": true, "apps": 89, "behaviours": 33, "secs": 0.0, "N": 0, "seed": 0, "k": 8, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "ws8", "lib": 8, "found": true, "apps": 749, "behaviours": 311, "secs": 0.0, "N": 0, "seed": 0, "k": 8, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "ws12", "lib": 11, "found": true, "apps": 109, "behaviours": 39, "secs": 0.0, "N": 0, "seed": 0, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "ws12", "lib": 11, "found": true, "apps": 875, "behaviours": 367, "secs": 0.0, "N": 0, "seed": 0, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "bloat", "lib": 19, "found": true, "apps": 510, "behaviours": 151, "secs": 0.0, "N": 8, "seed": 0, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T7", "label": "ws8", "lib": 8, "found": true, "apps": 660, "behaviours": 243, "secs": 0.0, "N": 8, "seed": 0, "k": 8, "calls": 3, "expr": "ADD(x, D(T3(x)))"}
+{"task": "T3mB", "label": "ws8", "lib": 8, "found": true, "apps": 920, "behaviours": 239, "secs": 0.0, "N": 8, "seed": 0, "k": 8, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "ws12", "lib": 12, "found": true, "apps": 133, "behaviours": 49, "secs": 0.0, "N": 8, "seed": 0, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "ws12", "lib": 12, "found": true, "apps": 1234, "behaviours": 343, "secs": 0.0, "N": 8, "seed": 0, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "bloat", "lib": 27, "found": true, "apps": 553, "behaviours": 143, "secs": 0.0, "N": 16, "seed": 0, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T7", "label": "ws8", "lib": 8, "found": true, "apps": 59, "behaviours": 27, "secs": 0.0, "N": 16, "seed": 0, "k": 8, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "ws8", "lib": 8, "found": false, "apps": 78077, "behaviours": 19542, "secs": 0.17, "N": 16, "seed": 0, "k": 8}
+{"task": "T7", "label": "ws12", "lib": 12, "found": true, "apps": 101, "behaviours": 47, "secs": 0.0, "N": 16, "seed": 0, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "ws12", "lib": 12, "found": true, "apps": 614036, "behaviours": 280063, "secs": 1.6, "N": 16, "seed": 0, "k": 12, "calls": 6, "expr": "ADD(y, ADD(1, ADD(T3(x), R932329(ADD(y, 1)))))"}
+{"task": "T7", "label": "bloat", "lib": 43, "found": true, "apps": 724, "behaviours": 170, "secs": 0.0, "N": 32, "seed": 0, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T7", "label": "ws8", "lib": 8, "found": true, "apps": 458, "behaviours": 230, "secs": 0.02, "N": 32, "seed": 0, "k": 8, "calls": 3, "expr": "ADD(x, D(T3(x)))"}
+{"task": "T3mB", "label": "ws8", "lib": 8, "found": true, "apps": 16251, "behaviours": 8910, "secs": 0.04, "N": 32, "seed": 0, "k": 8, "calls": 4, "expr": "ADD(T3(x), R992646(0, ADD(y, 1)))"}
+{"task": "T7", "label": "ws12", "lib": 12, "found": true, "apps": 836, "behaviours": 368, "secs": 0.0, "N": 32, "seed": 0, "k": 12, "calls": 3, "expr": "ADD(x, D(T3(x)))"}
+{"task": "T3mB", "label": "ws12", "lib": 12, "found": true, "apps": 40275, "behaviours": 21510, "secs": 0.11, "N": 32, "seed": 0, "k": 12, "calls": 4, "expr": "ADD(T3(x), R992646(0, ADD(y, 1)))"}
+{"task": "T7", "label": "bloat", "lib": 75, "found": true, "apps": 1252, "behaviours": 255, "secs": 0.0, "N": 64, "seed": 0, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T7", "label": "ws8", "lib": 8, "found": true, "apps": 631, "behaviours": 250, "secs": 0.0, "N": 64, "seed": 0, "k": 8, "calls": 3, "expr": "ADD(x, D(T3(x)))"}
+{"task": "T3mB", "label": "ws8", "lib": 8, "found": true, "apps": 35448, "behaviours": 18723, "secs": 0.1, "N": 64, "seed": 0, "k": 8, "calls": 4, "expr": "ADD(T3(x), R87413(ADD(y, 1)))"}
+{"task": "T7", "label": "ws12", "lib": 12, "found": true, "apps": 1227, "behaviours": 564, "secs": 0.0, "N": 64, "seed": 0, "k": 12, "calls": 3, "expr": "ADD(x, D(T3(x)))"}
+{"task": "T3mB", "label": "ws12", "lib": 12, "found": true, "apps": 96139, "behaviours": 55817, "secs": 0.31, "N": 64, "seed": 0, "k": 12, "calls": 4, "expr": "ADD(T3(x), R87413(ADD(y, 1)))"}
+{"task": "T7", "label": "bloat", "lib": 11, "found": true, "apps": 304, "behaviours": 101, "secs": 0.0, "N": 0, "seed": 1, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T7", "label": "ws8", "lib": 8, "found": true, "apps": 79, "behaviours": 31, "secs": 0.0, "N": 0, "seed": 1, "k": 8, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "ws8", "lib": 8, "found": true, "apps": 1887, "behaviours": 985, "secs": 0.0, "N": 0, "seed": 1, "k": 8, "calls": 3, "expr": "ADD(T3(x), NEG(y))"}
+{"task": "T7", "label": "ws12", "lib": 11, "found": true, "apps": 109, "behaviours": 39, "secs": 0.0, "N": 0, "seed": 1, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "ws12", "lib": 11, "found": true, "apps": 1049, "behaviours": 416, "secs": 0.0, "N": 0, "seed": 1, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "bloat", "lib": 19, "found": true, "apps": 511, "behaviours": 150, "secs": 0.0, "N": 8, "seed": 1, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T7", "label": "ws8", "lib": 8, "found": true, "apps": 685, "behaviours": 304, "secs": 0.0, "N": 8, "seed": 1, "k": 8, "calls": 3, "expr": "ADD(x, D(T3(x)))"}
+{"task": "T3mB", "label": "ws8", "lib": 8, "found": true, "apps": 578, "behaviours": 257, "secs": 0.0, "N": 8, "seed": 1, "k": 8, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "ws12", "lib": 12, "found": true, "apps": 1132, "behaviours": 492, "secs": 0.0, "N": 8, "seed": 1, "k": 12, "calls": 3, "expr": "ADD(x, D(T3(x)))"}
+{"task": "T3mB", "label": "ws12", "lib": 12, "found": true, "apps": 720, "behaviours": 326, "secs": 0.0, "N": 8, "seed": 1, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "bloat", "lib": 27, "found": true, "apps": 564, "behaviours": 131, "secs": 0.0, "N": 16, "seed": 1, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T7", "label": "ws8", "lib": 8, "found": true, "apps": 576, "behaviours": 263, "secs": 0.0, "N": 16, "seed": 1, "k": 8, "calls": 3, "expr": "ADD(x, D(T3(x)))"}
+{"task": "T3mB", "label": "ws8", "lib": 8, "found": true, "apps": 15032, "behaviours": 9491, "secs": 0.04, "N": 16, "seed": 1, "k": 8, "calls": 4, "expr": "ADD(x, XOR(1, ADD(y, R516779(x, 1))))"}
+{"task": "T7", "label": "ws12", "lib": 12, "found": true, "apps": 941, "behaviours": 371, "secs": 0.0, "N": 16, "seed": 1, "k": 12, "calls": 3, "expr": "ADD(x, D(T3(x)))"}
+{"task": "T3mB", "label": "ws12", "lib": 12, "found": true, "apps": 35522, "behaviours": 17800, "secs": 0.08, "N": 16, "seed": 1, "k": 12, "calls": 4, "expr": "ADD(x, XOR(1, ADD(y, R516779(x, 1))))"}
+{"task": "T7", "label": "bloat", "lib": 43, "found": true, "apps": 751, "behaviours": 158, "secs": 0.0, "N": 32, "seed": 1, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T7", "label": "ws8", "lib": 8, "found": true, "apps": 353, "behaviours": 159, "secs": 0.0, "N": 32, "seed": 1, "k": 8, "calls": 3, "expr": "ADD(x, D(T3(x)))"}
+{"task": "T3mB", "label": "ws8", "lib": 8, "found": false, "apps": 666339, "behaviours": 350000, "secs": 1.96, "N": 32, "seed": 1, "k": 8}
+{"task": "T7", "label": "ws12", "lib": 12, "found": true, "apps": 892, "behaviours": 364, "secs": 0.0, "N": 32, "seed": 1, "k": 12, "calls": 3, "expr": "ADD(x, D(T3(x)))"}
+{"task": "T3mB", "label": "ws12", "lib": 12, "found": true, "apps": 30182, "behaviours": 15879, "secs": 0.06, "N": 32, "seed": 1, "k": 12, "calls": 4, "expr": "ADD(x, R479478(0, ADD(y, R479478(x, 0))))"}
+{"task": "T7", "label": "bloat", "lib": 75, "found": true, "apps": 1189, "behaviours": 238, "secs": 0.0, "N": 64, "seed": 1, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T7", "label": "ws8", "lib": 8, "found": true, "apps": 407, "behaviours": 240, "secs": 0.0, "N": 64, "seed": 1, "k": 8, "calls": 3, "expr": "ADD(x, D(T3(x)))"}
+{"task": "T3mB", "label": "ws8", "lib": 8, "found": true, "apps": 1210, "behaviours": 712, "secs": 0.01, "N": 64, "seed": 1, "k": 8, "calls": 3, "expr": "ADD(T3(x), NEG(y))"}
+{"task": "T7", "label": "ws12", "lib": 12, "found": true, "apps": 735, "behaviours": 325, "secs": 0.0, "N": 64, "seed": 1, "k": 12, "calls": 3, "expr": "ADD(x, D(T3(x)))"}
+{"task": "T3mB", "label": "ws12", "lib": 12, "found": true, "apps": 2088, "behaviours": 1014, "secs": 0.0, "N": 64, "seed": 1, "k": 12, "calls": 3, "expr": "ADD(T3(x), NEG(y))"}
+{"task": "T7", "label": "bloat", "lib": 11, "found": true, "apps": 304, "behaviours": 101, "secs": 0.0, "N": 0, "seed": 2, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T7", "label": "ws8", "lib": 8, "found": true, "apps": 443, "behaviours": 187, "secs": 0.0, "N": 0, "seed": 2, "k": 8, "calls": 3, "expr": "ADD(x, D(T3(x)))"}
+{"task": "T3mB", "label": "ws8", "lib": 8, "found": true, "apps": 362, "behaviours": 136, "secs": 0.0, "N": 0, "seed": 2, "k": 8, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "ws12", "lib": 11, "found": true, "apps": 109, "behaviours": 39, "secs": 0.0, "N": 0, "seed": 2, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "ws12", "lib": 11, "found": true, "apps": 498, "behaviours": 215, "secs": 0.0, "N": 0, "seed": 2, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "bloat", "lib": 19, "found": true, "apps": 478, "behaviours": 145, "secs": 0.0, "N": 8, "seed": 2, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T7", "label": "ws8", "lib": 8, "found": true, "apps": 696, "behaviours": 298, "secs": 0.0, "N": 8, "seed": 2, "k": 8, "calls": 3, "expr": "ADD(x, D(T3(x)))"}
+{"task": "T3mB", "label": "ws8", "lib": 8, "found": true, "apps": 2545, "behaviours": 1334, "secs": 0.01, "N": 8, "seed": 2, "k": 8, "calls": 3, "expr": "ADD(T3(x), NEG(y))"}
+{"task": "T7", "label": "ws12", "lib": 12, "found": true, "apps": 138, "behaviours": 59, "secs": 0.0, "N": 8, "seed": 2, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "ws12", "lib": 12, "found": true, "apps": 4417, "behaviours": 2292, "secs": 0.01, "N": 8, "seed": 2, "k": 12, "calls": 3, "expr": "ADD(T3(x), NEG(y))"}
+{"task": "T7", "label": "bloat", "lib": 27, "found": true, "apps": 557, "behaviours": 155, "secs": 0.0, "N": 16, "seed": 2, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T7", "label": "ws8", "lib": 8, "found": true, "apps": 519, "behaviours": 185, "secs": 0.0, "N": 16, "seed": 2, "k": 8, "calls": 3, "expr": "ADD(x, D(T3(x)))"}
+{"task": "T3mB", "label": "ws8", "lib": 8, "found": true, "apps": 778, "behaviours": 239, "secs": 0.0, "N": 16, "seed": 2, "k": 8, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "ws12", "lib": 12, "found": true, "apps": 123, "behaviours": 35, "secs": 0.0, "N": 16, "seed": 2, "k": 12, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T3mB", "label": "ws12", "lib": 12, "found": true, "apps": 1086, "behaviours": 340, "secs": 0.0, "N": 16, "seed": 2, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "bloat", "lib": 43, "found": true, "apps": 807, "behaviours": 194, "secs": 0.0, "N": 32, "seed": 2, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T7", "label": "ws8", "lib": 8, "found": true, "apps": 407, "behaviours": 183, "secs": 0.0, "N": 32, "seed": 2, "k": 8, "calls": 3, "expr": "ADD(x, D(T3(x)))"}
+{"task": "T3mB", "label": "ws8", "lib": 8, "found": true, "apps": 17639, "behaviours": 9880, "secs": 0.04, "N": 32, "seed": 2, "k": 8, "calls": 4, "expr": "ADD(T3(x), R658611(ADD(y, 1)))"}
+{"task": "T7", "label": "ws12", "lib": 12, "found": true, "apps": 931, "behaviours": 462, "secs": 0.0, "N": 32, "seed": 2, "k": 12, "calls": 3, "expr": "ADD(x, D(T3(x)))"}
+{"task": "T3mB", "label": "ws12", "lib": 12, "found": true, "apps": 3006, "behaviours": 1723, "secs": 0.01, "N": 32, "seed": 2, "k": 12, "calls": 3, "expr": "ADD(T3(x), NEG(y))"}
+{"task": "T7", "label": "bloat", "lib": 75, "found": true, "apps": 1218, "behaviours": 223, "secs": 0.0, "N": 64, "seed": 2, "calls": 2, "expr": "ADD(x, T6(x))"}
+{"task": "T7", "label": "ws8", "lib": 8, "found": true, "apps": 815, "behaviours": 360, "secs": 0.0, "N": 64, "seed": 2, "k": 8, "calls": 3, "expr": "ADD(x, D(T3(x)))"}
+{"task": "T3mB", "label": "ws8", "lib": 8, "found": true, "apps": 712, "behaviours": 226, "secs": 0.0, "N": 64, "seed": 2, "k": 8, "calls": 2, "expr": "SUB(T3(x), y)"}
+{"task": "T7", "label": "ws12", "lib": 12, "found": true, "apps": 1567, "behaviours": 688, "secs": 0.0, "N": 64, "seed": 2, "k": 12, "calls": 3, "expr": "ADD(x, D(T3(x)))"}
+{"task": "T3mB", "label": "ws12", "lib": 12, "found": true, "apps": 950, "behaviours": 334, "secs": 0.0, "N": 64, "seed": 2, "k": 12, "calls": 2, "expr": "SUB(T3(x), y)"}

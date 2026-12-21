@@ -1,0 +1,1 @@
+{"machines": 300, "agree": 300, "mismatch": 0, "overflow_trap": 0, "halted": 115, "total_steps": 93130, "mean_gates": 72.06333333333333, "max_gates": 161, "W": 16}

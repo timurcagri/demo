@@ -1,0 +1,35 @@
+/home/user/demo/research/bfn/dl_baseline.py:42: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:820.)
+  res = dict(kind=kind, task=task, n_seq=n_seq, steps=steps, seed=seed, final_loss=round(float(loss), 4), secs=round(time.time() - t0, 1))
+{"kind": "lstm", "task": "ADD", "n_seq": 20000, "steps": 3000, "seed": 0, "final_loss": 0.0, "secs": 113.6, "exact@8": 1.0, "exact@16": 1.0, "exact@32": 1.0, "exact@64": 0.9995}
+{"kind": "tf", "task": "ADD", "n_seq": 20000, "steps": 3000, "seed": 0, "final_loss": 0.693, "secs": 419.8, "exact@8": 0.0055, "exact@16": 0.0, "exact@32": 0.0, "exact@64": 0.0}
+{"kind": "lstm", "task": "SUB", "n_seq": 20000, "steps": 3000, "seed": 0, "final_loss": 0.0, "secs": 44.1, "exact@8": 1.0, "exact@16": 1.0, "exact@32": 1.0, "exact@64": 1.0}
+{"kind": "lstm", "task": "NEG", "n_seq": 20000, "steps": 3000, "seed": 0, "final_loss": 0.0, "secs": 42.6, "exact@8": 1.0, "exact@16": 1.0, "exact@32": 1.0, "exact@64": 1.0}
+{"kind": "lstm", "task": "T3", "n_seq": 20000, "steps": 3000, "seed": 0, "final_loss": 0.0, "secs": 45.9, "exact@8": 1.0, "exact@16": 1.0, "exact@32": 1.0, "exact@64": 0.9995}
+{"kind": "tf", "task": "T3", "n_seq": 20000, "steps": 3000, "seed": 0, "final_loss": 0.5694, "secs": 209.8, "exact@8": 0.01, "exact@16": 0.0, "exact@32": 0.0, "exact@64": 0.0}
+{"kind": "lstm", "task": "T5", "n_seq": 20000, "steps": 3000, "seed": 0, "final_loss": 0.0, "secs": 42.8, "exact@8": 1.0, "exact@16": 1.0, "exact@32": 1.0, "exact@64": 1.0}
+{"kind": "lstm", "task": "T7", "n_seq": 20000, "steps": 3000, "seed": 0, "final_loss": 0.0, "secs": 46.4, "exact@8": 1.0, "exact@16": 0.751, "exact@32": 0.183, "exact@64": 0.0025}
+{"kind": "tf", "task": "T7", "n_seq": 20000, "steps": 3000, "seed": 0, "final_loss": 0.6931, "secs": 155.3, "exact@8": 0.0035, "exact@16": 0.0, "exact@32": 0.0, "exact@64": 0.0}
+{"kind": "lstm", "task": "T13", "n_seq": 20000, "steps": 3000, "seed": 0, "final_loss": 0.0, "secs": 41.8, "exact@8": 1.0, "exact@16": 0.2295, "exact@32": 0.0205, "exact@64": 0.0}
+{"kind": "lstm", "task": "LIN32", "n_seq": 20000, "steps": 3000, "seed": 0, "final_loss": 0.0001, "secs": 46.6, "exact@8": 1.0, "exact@16": 0.998, "exact@32": 0.9885, "exact@64": 0.9685}
+{"kind": "lstm", "task": "ADD3", "n_seq": 20000, "steps": 3000, "seed": 0, "final_loss": 0.0, "secs": 44.0, "exact@8": 1.0, "exact@16": 1.0, "exact@32": 1.0, "exact@64": 1.0}
+{"kind": "tf", "task": "ADD3", "n_seq": 20000, "steps": 3000, "seed": 0, "final_loss": 0.6931, "secs": 157.1, "exact@8": 0.0045, "exact@16": 0.0, "exact@32": 0.0, "exact@64": 0.0}
+{"kind": "lstm", "task": "ADD4", "n_seq": 20000, "steps": 3000, "seed": 0, "final_loss": 0.0001, "secs": 45.5, "exact@8": 1.0, "exact@16": 0.9995, "exact@32": 0.998, "exact@64": 0.996}
+{"kind": "lstm", "task": "DOT35", "n_seq": 20000, "steps": 3000, "seed": 0, "final_loss": 0.0029, "secs": 42.8, "exact@8": 0.995, "exact@16": 0.301, "exact@32": 0.0005, "exact@64": 0.0}
+/home/user/demo/research/bfn/dl_baseline.py:42: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:820.)
+  res = dict(kind=kind, task=task, n_seq=n_seq, steps=steps, seed=seed, final_loss=round(float(loss), 4), secs=round(time.time() - t0, 1))
+{"kind": "lstm", "task": "ADD", "n_seq": 8, "steps": 3000, "seed": 0, "final_loss": 0.0001, "secs": 6.7, "exact@8": 0.014, "exact@16": 0.0005, "exact@32": 0.0, "exact@64": 0.0, "mode": "samples"}
+{"kind": "lstm", "task": "ADD", "n_seq": 8, "steps": 3000, "seed": 1, "final_loss": 0.0001, "secs": 6.7, "exact@8": 0.013, "exact@16": 0.0005, "exact@32": 0.0, "exact@64": 0.0, "mode": "samples"}
+{"kind": "lstm", "task": "ADD", "n_seq": 16, "steps": 3000, "seed": 0, "final_loss": 0.0, "secs": 7.9, "exact@8": 0.0155, "exact@16": 0.0, "exact@32": 0.0, "exact@64": 0.0, "mode": "samples"}
+{"kind": "lstm", "task": "ADD", "n_seq": 16, "steps": 3000, "seed": 1, "final_loss": 0.0, "secs": 8.0, "exact@8": 0.028, "exact@16": 0.0005, "exact@32": 0.0, "exact@64": 0.0, "mode": "samples"}
+{"kind": "lstm", "task": "ADD", "n_seq": 32, "steps": 3000, "seed": 0, "final_loss": 0.0, "secs": 10.0, "exact@8": 0.049, "exact@16": 0.0, "exact@32": 0.0, "exact@64": 0.0, "mode": "samples"}
+{"kind": "lstm", "task": "ADD", "n_seq": 32, "steps": 3000, "seed": 1, "final_loss": 0.0, "secs": 11.3, "exact@8": 0.026, "exact@16": 0.0005, "exact@32": 0.0, "exact@64": 0.0, "mode": "samples"}
+{"kind": "lstm", "task": "ADD", "n_seq": 64, "steps": 3000, "seed": 0, "final_loss": 0.0, "secs": 15.3, "exact@8": 0.1295, "exact@16": 0.0025, "exact@32": 0.0, "exact@64": 0.0, "mode": "samples"}
+{"kind": "lstm", "task": "ADD", "n_seq": 64, "steps": 3000, "seed": 1, "final_loss": 0.0, "secs": 16.1, "exact@8": 0.3015, "exact@16": 0.004, "exact@32": 0.0, "exact@64": 0.0, "mode": "samples"}
+{"kind": "lstm", "task": "ADD", "n_seq": 128, "steps": 3000, "seed": 0, "final_loss": 0.0, "secs": 23.6, "exact@8": 0.9995, "exact@16": 0.997, "exact@32": 0.9755, "exact@64": 0.9355, "mode": "samples"}
+{"kind": "lstm", "task": "ADD", "n_seq": 128, "steps": 3000, "seed": 1, "final_loss": 0.0, "secs": 25.1, "exact@8": 1.0, "exact@16": 1.0, "exact@32": 1.0, "exact@64": 1.0, "mode": "samples"}
+{"kind": "lstm", "task": "ADD", "n_seq": 512, "steps": 3000, "seed": 0, "final_loss": 0.0, "secs": 44.8, "exact@8": 1.0, "exact@16": 0.997, "exact@32": 0.9635, "exact@64": 0.8935, "mode": "samples"}
+{"kind": "lstm", "task": "ADD", "n_seq": 512, "steps": 3000, "seed": 1, "final_loss": 0.0, "secs": 43.0, "exact@8": 1.0, "exact@16": 0.998, "exact@32": 0.9975, "exact@64": 0.9975, "mode": "samples"}
+{"kind": "lstm", "task": "ADD", "n_seq": 2048, "steps": 3000, "seed": 0, "final_loss": 0.0, "secs": 40.5, "exact@8": 1.0, "exact@16": 1.0, "exact@32": 0.9995, "exact@64": 1.0, "mode": "samples"}
+{"kind": "lstm", "task": "ADD", "n_seq": 2048, "steps": 3000, "seed": 1, "final_loss": 0.0, "secs": 38.9, "exact@8": 1.0, "exact@16": 0.9995, "exact@32": 0.998, "exact@64": 0.9925, "mode": "samples"}

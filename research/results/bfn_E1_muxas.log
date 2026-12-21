@@ -1,0 +1,3 @@
+library size 20
+{"task": "MUXAS", "regime": "iface", "posthoc": true, "found": false, "apps": 5298616, "behaviours": 3000000, "secs": 13.5, "max_beh": 3000000}
+{"task": "MUXAS", "regime": "internal", "posthoc": true, "found": false, "apps": 4295798, "behaviours": 3000000, "secs": 31.3, "max_beh": 3000000}

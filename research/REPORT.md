@@ -1,6 +1,8 @@
 # Where does "learning = program search" hit a wall? A pre-registered study
 
-**Status: no breakthrough. A set of measured, mostly small-scale results, several of which contradicted my own predictions.**
+**Scope note (added after Part II): this Part I ran *existing* methods (LSTM, SAT over state tables and circuits, hill climbing, soft FSMs, counter machines) on toy tasks. It did not build your proposed system, so its verdicts say nothing for or against it. Part II (`REPORT_PART2.md`) builds and tests the proposal: binary programs, whole-program search, pointer linking, a JNZ machine-code decoder.**
+
+**Status (Part I): no breakthrough. A set of measured, mostly small-scale results, several of which contradicted my own predictions.**
 Everything here is CPU-only (4 cores), tiny tasks (binary alphabet, programs of ≤ ~120 bits). Read it as a map of where to look next, not as evidence about language models.
 Predictions were written before the experiments (`PROTOCOL.md`); every change made after seeing data is logged there as an amendment (A1–A14).
 
@@ -157,7 +159,7 @@ Web searches were short and snippet-level, so "I didn't find it" is weak evidenc
 - **Possibly new (unverified):** (a) a head-to-head, exact-length-generalization comparison of *the same SAT solver* over two program classes on the same tasks, with the flat table losing by orders of magnitude on structured tasks and winning on unstructured ones; (b) the cross-class cost-vs-description-length regularity with an out-of-sample test. (b) may well be folklore in SAT synthesis; nothing here suggests it extends beyond ~120 bits.
 - **Not new:** "ML as program search", Levin/MDL selection of program classes, the usefulness of recurrence.
 
-## 5. What this means for the original thesis
+## 5. What this means for the original thesis (Part I only; see REPORT_PART2.md for the proposed system itself)
 
 - **Supported:** loops/state are decisive; discrete program search can find *exact, length-generalizing* programs from a few hundred examples when the program is short in the class's primitives; the choice of primitives matters more than the choice of search algorithm; selecting the class by description length works on these tasks.
 - **Not supported, or untested:** that gradient descent / "algebra" is the bottleneck (an LSTM trained by GD solved most regular and many structured tasks; the *relaxation* of a discrete machine to continuous form was the *worst* search method here); that "minimal hierarchy + pure dynamic linking" is best (Phase E is pre-registered, not run); that this scales (nothing here is language-like or has more than ~120 bits).

@@ -245,3 +245,115 @@ Remedy (pre-registered before running): accept a stage only if its program score
 (lengths 14-24, labelled by the task) than any training string. Prediction: the validated ladder returns an OOD-exact program (>= 99% at length 200)
 for window3, xorwin4, parity, mod3-is-0, Dyck-1 and a^n b^n; Dyck-1 is rejected at S2 and solved at S3. The overhead criterion (iii) will still fail for
 a^n b^n (refuting S2 costs more than solving S3). Caveat stated in advance: this needs labelled longer strings, which is an extra assumption.
+
+---
+## A15 (Part II): build the user's actual proposal. Written BEFORE the E0/E1/E2/E3 main runs. (Never edit above; append only.)
+
+**Why Part II exists.** Phases 1–G2 (A1–A14) ran existing methods (LSTM, SAT, hill climbing, soft FSM, counter-machine enumeration) on toy tasks. They did not build the user's proposal, so they say nothing for or against it. The user then asked for the proposal itself: *binary function networks, Turing complete, whole-program search (or approximation / shortest way to find), pointers and pure dynamic linking instead of layers, a knowledge store loaded to RAM, progressive relaxation; "it will find loops; binary code represents a program".* Part II builds that, and records where my judgment departs from the user's wording.
+
+**Definition (the machine).** A program is a raw bitstring. A fixed total decoder (`bfn/bitcode.py`; every bitstring of the right length decodes to a valid network) turns it into a *clocked binary function network*: n_in input bits per tick, m 1-bit registers (init 0), g 2-input LUT gates (any of 16 functions) wired by pointers (wire indices) to inputs, registers or earlier gates; each register's next value and the output are pointers to wires. No loop construct exists; a loop is a register whose next-value pointer depends on that register, iterated by the clock. Unbounded memory (needed for Turing completeness) is added by memory/counters addressed by binary pointers (E0).
+
+**Judgment calls where I depart from the user's wording (each one is testable and will be reported either way):**
+1. *A fixed finite network is a finite-state machine, not Turing complete.* Turing completeness needs unbounded memory behind pointers. E0 checks this by compilation.
+2. *Explicit-loop binary tape machines (Brainfuck-like) are a bad substrate for search*, because description length is the exponent of search cost (A9: ×10 per ~22 bits). By hand, parity needs about 11 instructions (~50 bits) on a loop-and-tape machine, versus 10 bits in the clocked network. So recurrence is supplied by the clock, not by loop instructions; loops themselves are still *found* (feedback pointers).
+3. *Whole-program search alone is exponential in program length.* The only route past that wall is reuse (the user's library / dynamic linking). E1 measures it directly, including how much reuse helps and what it costs.
+4. *Untyped pointers into any neuron vs interface-level linking* is a live disagreement (A8): user predicts pure untyped pointers are at least as good; I predict they cost more to search and rarely give shorter programs, except when the target itself is an internal signal.
+
+**Exploratory results already seen before this pre-registration (disclosed, not predictions):**
+- A hand-built 5-gate, 1-register serial adder is 52 bits and decodes/encodes exactly (round-trip tests pass).
+- Shortest-first enumeration over raw bitstrings (≤ 28 bits, 10 classes), single input stream: found running parity, "seen a 1", "all ones so far", XOR of last two, a 3-phase clock (autonomous loop), `a xor (t mod 2)` and bit-serial negation, all at 10–18 bits; found neither mod-3 count nor mod-4 high bit within 28 bits (a 37-bit run was in progress). Every one except DIFF contained a feedback register (cycle). Results: `results/bfn_bitsearch.jsonl`.
+- The SAT transducer synthesizer (CEGIS) found the 52-bit serial adder in ~1.8k conflicts, serial subtractor ~5k, negation 35.
+- Calibration probes of the flat baseline with true (m,g): 3a (2,5): 3,067 conflicts; 7a=8a−a (4,5): 27,861; a+b+c (2,10): budget exhausted at 10⁶ conflicts. `results/bfn_probe_flat.jsonl`. These show flat search is *cheap* for shift-register-heavy tasks and expensive for gate-heavy ones. My original expectation (flat fails on 5a/7a) was wrong.
+
+**E0: Turing completeness by compilation.** Compile random 2-counter (Minsky) machines to a binary-only network: LUT-gate control + state registers + two counters stored as binary bit-lists updated only by ripple gates (increment/decrement/zero test); unbounded width in principle, W=64 bits here with an overflow trap. Compare full traces (state, both counters) against a reference simulator for T ≤ 500 steps on 300 random machines.
+- Prediction E0: 100% trace agreement on every machine that does not overflow W=64 (a failure means a compilation bug, to be fixed and logged, not a result).
+
+**E1: library linking on a bit-serial arithmetic curriculum.** Streams are LSB-first, one bit per tick per input; outputs per tick; specs in `bfn/tasks.py`. Leaves (found by SAT whole-program search, oracle sizes): ADD, SUB, NEG, plus delay D. Composite tasks: T3, T5, T6, T7, T9, T10, T13, T15 (multipliers by constants), LIN21, LIN32, T3mB, ADD3, ADD4, DOT35, MUXAS, and two internal-signal tasks, CARRY and BORROW (the carry/borrow-in stream, which is an internal register of ADD/SUB). Reference sizes (m,g) for the flat baseline = flattened reference wiring, minimal by gates: T3 (2,5), T5 (3,5), T6 (3,5), T7 (4,5), T9 (4,5), T10 (4,5), T13 (5,10), T15 (5,5), LIN21 (2,5), LIN32 (4,10), T3mB (3,10), ADD3 (2,10), ADD4 (3,15), DOT35 (6,15), MUXAS (2,13), CARRY (1,4), BORROW (1,4).
+Search methods on identical tasks:
+ - (F) flat SAT with the reference (m,g) (oracle sizes; favours flat), budget 2×10⁶ conflicts; total CEGIS conflicts counted.
+ - (R_iface) closure search over wirings of library modules with observational-equivalence dedupe; library = primitive gates {AND, OR, XOR, x∧¬y} + consts {0,1} + D + leaves + all previously solved composites (accumulating library, in the order above); only module outputs can be pointed at; size = number of calls; cap 6 calls and 5×10⁶ candidate applications.
+ - (R_internal) same, but every internal register/gate signal of every leaf instance is also a pointer target (pointers to any neuron).
+ - (R_leaf) as R_iface but the library holds only leaves (no accumulation).
+Validation of every claimed solution: all sequences of length ≤ 8 (≤ 2 inputs) or ≤ 5 (3 inputs), ≤ 4 (4 inputs), plus 3,000 random sequences of length 48–64; "exact" = zero errors.
+Predictions:
+ - E1-a (flat): the 10 tasks with ≤ 6 reference gates are solved exactly with ≤ 2×10⁵ conflicts each; of the 7 tasks with ≥ 10 reference gates, at most 2 are solved within 2×10⁶ conflicts. Falsifier: ≥ 3 of the 7 gate-heavy tasks solved, or any light task above 2×10⁵.
+ - E1-b (library, interface level): all 17 composite tasks (including the internal-signal ones, via ≥ 3 calls) are found exactly, each with ≤ 5 calls and ≤ 10⁶ candidate applications. Falsifier: any task unsolved at the cap, or any validation error.
+ - E1-c (accumulation): R_iface needs a median ≥ 3× fewer candidates than R_leaf on the tasks whose R_leaf program needs ≥ 3 calls. Falsifier: ratio < 3.
+ - E1-d (the disagreement, A8): R_internal costs ≥ 3× more candidates than R_iface on ≥ 80% of the non-internal tasks (user predicts ≤, I predict >). On CARRY and BORROW, R_internal finds a 1-call program and R_iface needs ≥ 3 calls (user's advantage, which I expect to be real). Falsifier of mine: R_internal ≤ R_iface cost on more than 20% of non-internal tasks.
+ - E1-e (branching): candidates grow ≥ ×5 per additional call (extra size level). Falsifier: < ×5 (would be good news for the library idea).
+ - E1-f (flat with unknown size): scanning (m,g) in increasing size, instead of oracle sizes, costs ≥ 10× the oracle-size cost on at least half of the tasks tested (3 tasks: T3, T7, MUXAS), counted in conflicts including unsat proofs. (Cheap to refute.)
+
+**E2: deep-learning baselines on the same tasks.** LSTM (hidden 128, 2 layers) and a causal transformer (d=128, 3 layers), per-tick output, trained on ≤ 8-tick streams (≤ 20,000 sequences, ≤ 3,000 steps), tested on 64-tick streams; metric = fraction of sequences with all outputs correct ("seq-exact @64"); also count training sequences used. Tasks: ADD, SUB, NEG, T3, T5, T7, T13, LIN32, ADD3, ADD4, DOT35.
+ - E2-a: LSTM seq-exact @64 ≥ 0.99 on at least 3 of {ADD, SUB, NEG, T3, T5} and < 0.90 on at least 2 of {T13, LIN32, ADD4, DOT35}. Falsifier: either fails.
+ - E2-b: transformer seq-exact @64 < 0.5 on every task except possibly NEG/ADD. Falsifier: ≥ 0.9 on any of T3, T7, ADD3.
+ - E2-c (sample efficiency): the search-based programs use ≤ ~300 training sequences (trie nodes) while the LSTM needs ≥ 100× more sequences to reach 0.99 on ADD. Falsifier: LSTM reaches 0.99 within 3× the search's examples.
+
+**E3: library size and the knowledge store.** Fix the target T7 and add N ∈ {0, 8, 16, 32, 64} distractor modules (random 1-register, 3-gate Mealy circuits with matching arity) to the library.
+ - E3-a: candidates grow at least ∝ N^1.5 for N ≥ 16 (library bloat). Falsifier: slower than N^1.0.
+ - E3-b (working set = "load to RAM"): ranking the library by past usage (frequency of use in earlier solutions) and searching only the top-k (k = 8) keeps the cost within 2× of N = 0 and still finds T7; ranking at random finds it with probability ≤ k/(N+library) per needed module. This is a cost-versus-recall tradeoff, not a free gain.
+
+**Not planned, stated now so the omission is on record:** a DL-turf comparison (noisy or statistical data, natural data) is *not* run in this part. The BFN class fits exact programs; real noisy data needs a noise/MDL model and more compute than 4 CPUs allow. "Matches or beats deep learning" remains untested.
+
+---
+## A16 (Part II): the user's machine-code (JNZ) substrate, measured against the clocked network. Written BEFORE the ISA run.
+
+**User's instruction (mid-turn):** binary code should be what we use; jump instructions such as JNZ belong in the model; program finding instead of hand-written rules; focus on 1s and 0s, not continuous algebra. I accept this and add it as a second decoder rather than defending my loop-free design, whose "50 bits for parity on a tape machine" was a hand count, not a measurement.
+
+**ISA (`bfn/isa.py`), total decoder, variable-length prefix code, 3 mutable 1-bit registers r0..r2 (all 0 at start) plus r3 = constant 1:**
+- `00 d a b tt` LUT: r[d] = tt(r[a], r[b])  (2+2+2+2+4 = 12 bits; writes to r3 ignored)
+- `01 d` IN: r[d] = next input bit; if the input is exhausted the machine halts (4 bits)
+- `10 a` OUT: append r[a] to the output (4 bits)
+- `11 a t` JNZ: if r[a] != 0 jump to instruction t mod n (2+2+3 = 7 bits); `JNZ r3, t` is an unconditional jump
+- a bitstring of B bits decodes left to right; a trailing fragment too short for its instruction is ignored; running off the end halts. Success = the OUT sequence equals the spec exactly when the input is exhausted. Step limit 300 per sequence.
+No loop is supplied: loops exist only if search finds a backward JNZ.
+
+**Tasks, same single-stream specs as the clocked-network bitstring search (RUNPAR, SEEN1, ALLONE, DIFF, MOD3Z, MOD4HI, NEG1, CLK3, CLK2XOR) plus rate-changing ones the clocked network cannot express (it is 1 output per input tick):** DOUBLE (each input bit output twice), PAIRXOR (out_k = a_2k xor a_2k+1), DROPODD (out_k = a_2k).
+Search: shortest-first over all bitstrings of length B = 4, 5, ..., 34 (cumulative), numba, exact verification on 4,096 exhaustive length-12 sequences plus 2,000 random length-40 sequences with the reference Python interpreter.
+
+Predictions (my judgment call #2 from A15, now made falsifiable):
+- ISA-a: on every task that both decoders solve within their caps, the ISA needs at least 2× the bits of the clocked network (observed network bits: RUNPAR 10, SEEN1 10, ALLONE 18, DIFF 10, CLK3 14, CLK2XOR 18, NEG1 18). Falsifier: ISA needs < 1.5× on at least half of the shared tasks.
+- ISA-b: within 34 bits the ISA solves at most 5 of the 9 shared tasks (the network solved 7 of 9 within 28 bits). Falsifier: ≥ 7 of 9.
+- ISA-c (where the user's substrate should win): the ISA solves DOUBLE and DROPODD within 34 bits; the clocked network cannot express any of the three rate-changing tasks. Falsifier: the ISA fails DOUBLE or DROPODD within 34 bits.
+- ISA-d ("it will find loops"): every ISA solution contains a backward JNZ (a loop found by search, not supplied). Falsifier: any solution without one on a task that needs iteration.
+If ISA-a and ISA-b hold, the conclusion is only: for per-symbol streaming tasks the clocked decoder is the better search prior; for rate-changing and data-dependent iteration the ISA is. Neither decoder is "correct": the decoder is the prior, and the choice is empirical.
+
+---
+## A17 (Part II): results of E0, E1, E1-f, E3 and the ISA run; deviations from A15/A16 (E2 follows in A18). Raw data: results/bfn_*.jsonl.
+
+**Deviations and post-hoc changes (all of them):**
+1. ISA bit cap lowered from 34 to 30 for compute. Consequence: a task the ISA "did not find" means "needs > 30 bits"; the comparison to the network is therefore only valid where the network needed ≤ 30 bits (MOD3Z and MOD4HI, which need > 37 and 35 bits on the network side, say nothing about the ISA).
+2. The closure engine has a memory cap of 350,000 distinct behaviours (set to bound RAM). Runs that hit it are reported as failures ("mem") with the number of applications reached. MUXAS failed this way under all three regimes (0.17M–0.85M applications). Post-hoc extension (`run_E1_muxas.py`, cap 3,000,000 behaviours): still not found (5.3M and 4.3M applications; interface and internal regimes).
+3. First E3 run broke usage ties by library order, which let the leaf modules (including SUB) into the top-8 working set with distractors always excluded. That is a flaw, not a result: file kept as `bfn_E3_tiebreak_by_library_order.jsonl`; E3 was rerun with random tie-breaking (`bfn_E3.jsonl`). The "random ranking" control from A15 E3-b was not run.
+4. Transformer baselines restricted to ADD, T3, T7, ADD3 (the A15 falsifier tasks) for compute.
+5. The 37-bit network bitstring search was run only for MOD3Z and MOD4HI after the 28-bit run left them unsolved. Later lines in `bfn_bitsearch.jsonl` supersede earlier lines for the same task.
+6. The flat-baseline reference sizes (m,g) were my hand-built wirings, not minima: the size scan (E1-f) found 3a in (2 registers, 3 gates), smaller than the (2,5) used as "oracle". "Oracle-size" conflicts for flat SAT are therefore not best-case for every task.
+7. Wall-clock times were taken with 2–4 jobs in parallel and are not used as costs. Costs are SAT conflicts and candidate applications.
+8. Behaviour equality in the closure search is tested on 512 random 12-tick streams; every solution it reported was then validated on exhaustive short streams plus 3,000 random 48–60-tick streams. 0 validation errors across all 46 reported solutions.
+
+**Results against predictions:**
+- **E0 (TC by compilation): true.** 300/300 random 2-counter machines agree with the reference on the full trace (93,130 steps, 115 machines halted, mean 72 and max 161 LUT gates, W=16, no overflow). Sensitivity check: corrupting one random gate changed the trace in 54 of 100 cases (the rest sit on paths those runs never take), so the comparison detects compile errors but is not exhaustive.
+- **E1-a (flat SAT, oracle sizes): half true.** Of 10 light tasks, 9 solved in ≤ 2×10⁵ conflicts; T10 needed 232,675 (falsifier hit by 16%). Of 7 heavy tasks (≥ 10 reference gates), 1 solved (T3mB, 230,059); T13, LIN32, ADD3, ADD4, DOT35, MUXAS exhausted 2×10⁶ conflicts (prediction ≤ 2 solved: true).
+- **E1-b (library finds all 17): false.** 16 of 17 found by the accumulating-library interface regime (≤ 3 calls, ≤ 377,082 applications); MUXAS found by none, even post-hoc at 3M behaviours. Leaf-only library: 15/17. Internal pointers: 15/17 (ADD4 and MUXAS failed on memory).
+- **E1-c (accumulation ≥ 3× fewer candidates, median): true as stated, but misleading alone.** Median leaf/interface ratio 3.99 over the 12 tasks whose leaf-library program needs ≥ 3 calls; range 0.1×–110×. Accumulation made the search slower on 6 of 15 comparable tasks (T5, LIN21, ADD3, ADD4 by 5.7×, CARRY by 9×, BORROW).
+- **E1-d (pointers to any internal neuron, the disagreement from A8): direction mine, magnitude over-claimed, second half half-wrong.** Internal pointers cost more than interface linking on 13 of 13 ordinary tasks (1.6×–6.6×) but ≥ 3× on only 6 of 13 (46%, prediction ≥ 80%). On the two internal-signal tasks the user's version wins by a very large factor: CARRY found with 1 call in 60 applications (interface: 3 calls, 33,006), BORROW 1 call in 76 (interface: 5,964, 2 calls because CARRY was by then in the library, so my "≥ 3 calls" claim for BORROW is false).
+- **E1-e (≥ ×5 per call): marginally false.** Median applications with a fixed library by program size: 580 (2 calls), 3,640 (3), 7,619 (4), 60,792 (5): ratios 6.3, 2.1, 8.0; geometric mean ×4.7.
+- **E1-f (unknown (m,g) costs ≥ 10× oracle on ≥ half): false/inconclusive.** T3: found at (2,3) in 1,044 conflicts total, *cheaper* than the oracle (3,067). T7: budget of 2×10⁶ spent without success (≈ 72× the oracle's 27,861, at least). MUXAS: both budget, ratio undefined.
+- **E3-a (bloat ≥ N^1.5): false.** Applications to find 7a grow with distractors as N^0.56 (N = 0, 8, 16, 32, 64 → 304, 500, 558, 761, 1,220; library 11 → 75 modules).
+- **E3-b (usage-ranked working set): true for k = 8, false for k = 12, with a recall cost.** T7 found 15/15 with median 458 applications (1.5× N=0 baseline); k = 12: 735 (2.4×, claim false). T3mB (needs SUB, unused by earlier tasks): found 13/15 at k = 8 (2 recall failures), 15/15 at k = 12.
+- **ISA-a (≥ 2× bits on every shared task): false.** RUNPAR 27 vs 10 bits, SEEN1 27 vs 10, ALLONE 26 vs 18 (1.4×). The falsifier (< 1.5× on at least half the shared tasks) was not met (1 of 3).
+- **ISA-b (≤ 5 of 9 within the cap): true, under the reduced 30-bit cap.** ISA solved 3 of 9 (RUNPAR, SEEN1, ALLONE); the network 7 of 9 within 28 bits and 8 of 9 within 37 (MOD3Z not found). Tasks the network solves in 10–18 bits (DIFF, CLK3, CLK2XOR, NEG1) were not found by the ISA within 30 (≥ 1.7× to ≥ 3× the network's bits).
+- **ISA-c (rate-changing tasks): 2 of 3.** DOUBLE and DROPODD each in 19 bits (4 instructions) in < 0.5 s; PAIRXOR not found within 30 bits. The clocked network cannot express any of the three.
+- **ISA-d (loops are found): true.** All 5 ISA solutions contain a backward JNZ that the search chose (RUNPAR, SEEN1, ALLONE, DOUBLE, DROPODD). Exploratory network search: 7 of the 8 programs found contain a register-feedback cycle (the exception, DIFF, is a pure delay; MOD3Z was not found).
+- **Unplanned observation:** the ISA solved ALLONE with no state register at all: `IN r1; OUT r1; JNZ r1,0; IN r0; JNZ r3,1`; the program counter holds the state ("all ones so far" vs "seen a zero").
+
+**A17 addendum (post-hoc completion of an A15 control that was missing from the first E3 run):** working set of k modules drawn *at random* from the full library (`run_E3_random.py`, 30 draws per cell, `results/bfn_E3_random.jsonl`). With no distractors, a random 8-module set still finds the target 27/30 (7a and 3a−b); with 64 distractors it finds it only 5/30 (17%) at k = 8 and 8/30 (27%) at k = 12, for both tasks. The usage-ranked set found 7a 15/15 and 3a−b 13/15 across all N. So the retrieval ranking carries nearly all of the benefit; its failure mode (needed module never used before) is real, but random retrieval fails far more often.
+
+---
+## A18 (Part II): results of E2 (gradient-trained baselines). Raw data: results/bfn_E2.jsonl.
+
+Setup as in A15 (LSTM hidden 128 × 2 layers; causal transformer d=128 × 3 layers; Adam lr 3×10⁻³; 3,000 steps; batch ≤ 256; trained on 8-tick streams from a 20,000-sequence pool; tested on 2,000 random streams per length; 1 seed). Deviation: the transformer was run on ADD, 3a, 7a, a+b+c only.
+- **E2-a: true.** LSTM all-outputs-correct at 64 ticks: ADD 1.000, SUB 1.000, NEG 1.000, 3a 1.000, 5a 1.000 (≥ 0.99 on 5 of 5), a+b+c 1.000, a+b+c+d 0.996, 3a+2b 0.969, 7a 0.003, 13a 0.000, 3a+5b 0.000. Two of {13a, 3a+2b, a+b+c+d, 3a+5b} are below 0.90 (13a and 3a+5b). Every task is fit at the training length (≥ 0.995).
+- **E2-b: true but uninformative.** Transformer stayed at chance loss (0.57–0.69), exact@64 = 0 on ADD, 3a, 7a and a+b+c. A training failure with an untuned recipe, as in Part I; it says nothing about what a tuned transformer can learn.
+- **E2-c: false.** LSTM on ADD: 0 of 8 runs generalized with ≤ 64 training sequences; 0.94 and 1.00 with 128 (1,024 labelled ticks); 0.89/0.998 at 512 and 1.0/0.99 at 2,048. The SAT search used 109 labelled ticks (24 sequences) for ADD and SUB, 61 for 3a and 7a. So ≈ 10× the labelled ticks, not ≥ 100×.
+
+**A17 addendum 2:** PAIRXOR's natural ISA program (IN, IN, LUT, OUT, JNZ) is 4+4+12+4+7 = 31 bits, one bit over the 30-bit cap I introduced (deviation 1). The ISA-c miss on PAIRXOR is therefore a consequence of my cap reduction, not a result about the ISA; it was not rerun at 31 bits.

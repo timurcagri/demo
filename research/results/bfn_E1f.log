@@ -1,0 +1,3 @@
+{"task": "T3", "result": "sat at (m=2, g=3)", "total_conflicts": 1044, "n_sizes_tried": 18, "last": [[4, 1, "unsat", 9], [3, 2, "unsat", 490], [2, 3, "sat", 116]]}
+{"task": "T7", "result": "budget_total", "total_conflicts": 2000135, "n_sizes_tried": 42, "last": [[1, 7, "unsat", 10842], [0, 8, "unsat", 0], [6, 3, "budget", 84366]]}
+{"task": "MUXAS", "result": "budget_total", "total_conflicts": 2000037, "n_sizes_tried": 46, "last": [[4, 5, "budget", 308243], [3, 6, "budget", 300080], [2, 7, "budget", 249848]]}

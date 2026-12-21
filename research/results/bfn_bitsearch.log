@@ -1,0 +1,10 @@
+classes (bits,m,g): [(0, 0, 0), (2, 1, 0), (6, 2, 0), (8, 3, 0), (10, 1, 1), (14, 2, 1), (18, 1, 2), (20, 3, 1), (25, 2, 2), (28, 1, 3)]
+{"task": "RUNPAR", "bits": 10, "m": 1, "g": 1, "code": 664, "loop": true, "scanned_upper": 1349, "secs": 0.20321869850158691}
+{"task": "SEEN1", "bits": 10, "m": 1, "g": 1, "code": 696, "loop": true, "scanned_upper": 1349, "secs": 0.0013766288757324219}
+{"task": "ALLONE", "bits": 18, "m": 1, "g": 2, "code": 183433, "loop": true, "scanned_upper": 279877, "secs": 0.0038788318634033203}
+{"task": "DIFF", "bits": 10, "m": 1, "g": 1, "code": 536, "loop": false, "scanned_upper": 1349, "secs": 0.0011153221130371094}
+{"task": "MOD3Z", "bits": null, "scanned_upper": 303318341, "secs": 2.4165804386138916, "maxbits": 28}
+{"task": "MOD4HI", "bits": null, "scanned_upper": 303318341, "secs": 2.691293478012085, "maxbits": 28}
+{"task": "CLK3", "bits": 14, "m": 2, "g": 1, "code": 14101, "loop": true, "scanned_upper": 17733, "secs": 0.0012600421905517578}
+{"task": "CLK2XOR", "bits": 18, "m": 1, "g": 2, "code": 183384, "loop": true, "scanned_upper": 279877, "secs": 0.003271341323852539}
+{"task": "NEG1", "bits": 18, "m": 1, "g": 2, "code": 194584, "loop": true, "scanned_upper": 279877, "secs": 0.0034728050231933594}

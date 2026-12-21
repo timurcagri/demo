@@ -1,0 +1,17 @@
+{"task": "T3", "m": 2, "g": 5, "status": "sat", "conflicts": 3067, "secs": 0.3, "iters": 1, "bits": 55}
+{"task": "T5", "m": 3, "g": 5, "status": "sat", "conflicts": 26909, "secs": 0.4, "iters": 1, "bits": 64}
+{"task": "T6", "m": 3, "g": 5, "status": "sat", "conflicts": 5941, "secs": 0.1, "iters": 1, "bits": 64}
+{"task": "T7", "m": 4, "g": 5, "status": "sat", "conflicts": 27861, "secs": 0.4, "iters": 1, "bits": 72}
+{"task": "T9", "m": 4, "g": 5, "status": "sat", "conflicts": 109808, "secs": 2.1, "iters": 2, "bits": 72}
+{"task": "T10", "m": 4, "g": 5, "status": "sat", "conflicts": 232675, "secs": 5.1, "iters": 2, "bits": 72}
+{"task": "T15", "m": 5, "g": 5, "status": "sat", "conflicts": 161258, "secs": 4.2, "iters": 5, "bits": 78}
+{"task": "LIN21", "m": 2, "g": 5, "status": "sat", "conflicts": 29066, "secs": 0.6, "iters": 1, "bits": 60}
+{"task": "CARRY", "m": 1, "g": 4, "status": "sat", "conflicts": 1797, "secs": 0.0, "iters": 1, "bits": 42}
+{"task": "BORROW", "m": 1, "g": 4, "status": "sat", "conflicts": 388, "secs": 0.0, "iters": 1, "bits": 42}
+{"task": "T13", "m": 5, "g": 10, "status": "budget", "conflicts": 2000005, "secs": 120.7, "iters": 2, "bits": null}
+{"task": "LIN32", "m": 4, "g": 10, "status": "budget", "conflicts": 2000072, "secs": 135.5, "iters": 1, "bits": null}
+{"task": "T3mB", "m": 3, "g": 10, "status": "sat", "conflicts": 230059, "secs": 9.9, "iters": 1, "bits": 128}
+{"task": "ADD3", "m": 2, "g": 10, "status": "budget", "conflicts": 2000273, "secs": 130.7, "iters": 1, "bits": null}
+{"task": "ADD4", "m": 3, "g": 15, "status": "budget", "conflicts": 2000130, "secs": 262.3, "iters": 1, "bits": null}
+{"task": "DOT35", "m": 6, "g": 15, "status": "budget", "conflicts": 2000106, "secs": 257.9, "iters": 1, "bits": null}
+{"task": "MUXAS", "m": 2, "g": 13, "status": "budget", "conflicts": 2000211, "secs": 156.5, "iters": 1, "bits": null}

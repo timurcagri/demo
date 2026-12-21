@@ -1,0 +1,11 @@
+{"task": "RUNPAR", "bits": 10, "m": 1, "g": 1, "code": 664, "loop": true, "scanned_upper": 1349, "secs": 0.20321869850158691, "net": "Mealy(n_in=1, m=1, g=1, gates=[(0, 1, 6)], ns=[2], out=2)"}
+{"task": "SEEN1", "bits": 10, "m": 1, "g": 1, "code": 696, "loop": true, "scanned_upper": 1349, "secs": 0.0013766288757324219, "net": "Mealy(n_in=1, m=1, g=1, gates=[(0, 1, 14)], ns=[2], out=2)"}
+{"task": "ALLONE", "bits": 18, "m": 1, "g": 2, "code": 183433, "loop": true, "scanned_upper": 279877, "secs": 0.0038788318634033203, "net": "Mealy(n_in=1, m=1, g=2, gates=[(0, 1, 4), (0, 2, 5)], ns=[3], out=2)"}
+{"task": "DIFF", "bits": 10, "m": 1, "g": 1, "code": 536, "loop": false, "scanned_upper": 1349, "secs": 0.0011153221130371094, "net": "Mealy(n_in=1, m=1, g=1, gates=[(0, 1, 6)], ns=[0], out=2)"}
+{"task": "MOD3Z", "bits": null, "scanned_upper": 303318341, "secs": 2.4165804386138916, "net": null, "maxbits": 28}
+{"task": "MOD4HI", "bits": null, "scanned_upper": 303318341, "secs": 2.691293478012085, "net": null, "maxbits": 28}
+{"task": "CLK3", "bits": 14, "m": 2, "g": 1, "code": 14101, "loop": true, "scanned_upper": 17733, "secs": 0.0012600421905517578, "net": "Mealy(n_in=1, m=2, g=1, gates=[(1, 2, 1)], ns=[3, 1], out=3)"}
+{"task": "CLK2XOR", "bits": 18, "m": 1, "g": 2, "code": 183384, "loop": true, "scanned_upper": 279877, "secs": 0.003271341323852539, "net": "Mealy(n_in=1, m=1, g=2, gates=[(0, 1, 6), (0, 1, 5)], ns=[3], out=2)"}
+{"task": "NEG1", "bits": 18, "m": 1, "g": 2, "code": 194584, "loop": true, "scanned_upper": 279877, "secs": 0.0034728050231933594, "net": "Mealy(n_in=1, m=1, g=2, gates=[(0, 1, 6), (0, 1, 14)], ns=[3], out=2)"}
+{"task": "MOD3Z", "bits": null, "scanned_upper": 35736798533, "secs": 295.1101896762848, "net": null, "maxbits": 37}
+{"task": "MOD4HI", "bits": 35, "m": 2, "g": 3, "code": 19688090240, "loop": true, "scanned_upper": 35736798533, "secs": 364.1819660663605, "net": "Mealy(n_in=1, m=2, g=3, gates=[(0, 1, 8), (2, 3, 6), (0, 1, 6)], ns=[5, 4], out=4)"}
