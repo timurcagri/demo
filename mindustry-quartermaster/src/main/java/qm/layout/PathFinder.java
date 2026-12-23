@@ -56,12 +56,16 @@ public final class PathFinder{
         public double capacity = 1;
         /** Extra cost for taking up another tile of the core perimeter, and for joining a line. */
         public int entryCost = 30, joinCost = 5;
+        /** Whether the route must not hand items to belts that it passes; for lines that carry a single item. */
+        public boolean clean;
+        /** Tiles of lines that may be joined whatever their capacity, or null. */
+        public int[] join;
         /** Demand tile to deliver to, or -1. */
         public int demandTile = -1;
         /** Whether the demand tile holds a building (then belts end next to it) or is empty (then they end on it). */
         public boolean demandBuilding;
-        /** Footprint of the demand building. */
-        public int demandX, demandY, demandSize = 1;
+        /** Footprint of the demand building, and the directions in which a belt may enter it, one bit each. */
+        public int demandX, demandY, demandSize = 1, demandEntry = 15;
     }
 
     /** @param tileCost cost of a belt on each tile, INF where it must not go */
@@ -69,6 +73,7 @@ public final class PathFinder{
         Arrays.fill(cost, INF);
         for(int i = 0; i < BUCKETS; i++) fill[i] = 0;
         pending = 0;
+        clean = sinks.clean;
 
         if(sinks.core){
             int x0 = g.coreX, y0 = g.coreY, s = g.coreSize;
@@ -95,6 +100,17 @@ public final class PathFinder{
                 }
             }
         }
+        if(sinks.join != null){
+            for(int t : sinks.join){
+                int node = l.node(t);
+                if(node == -1 || l.role[node] != Line.BELT) continue;
+                for(int d = 0; d < 4; d++){
+                    if(d == Dir.opposite(l.dir[node])) continue;
+                    int ux = t % g.w - Dir.DX[d], uy = t / g.w - Dir.DY[d];
+                    if(l.isFree(ux, uy)) push(g.idx(ux, uy) * 4 + d, sinks.joinCost + tileCost[g.idx(ux, uy)], END_JOIN, STEP, (float)sinks.capacity, t);
+                }
+            }
+        }
         if(sinks.demandTile >= 0){
             if(sinks.demandBuilding){
                 int s = sinks.demandSize;
@@ -107,7 +123,11 @@ public final class PathFinder{
             }else{
                 int t = sinks.demandTile;
                 if(l.occ[t] == Layout.FREE){
-                    for(int d = 0; d < 4; d++) push(t * 4 + d, 0, END_DEMAND, STEP, (float)sinks.capacity, -1);
+                    for(int d = 0; d < 4; d++){
+                        //the belt must not hand the items on to something else
+                        int fx = t % g.w + Dir.DX[d], fy = t / g.w + Dir.DY[d];
+                        if(!l.isBelt(fx, fy) && !(g.in(fx, fy) && g.isCore(fx, fy))) push(t * 4 + d, 0, END_DEMAND, STEP, (float)sinks.capacity, -1);
+                    }
                 }
             }
         }
@@ -131,7 +151,7 @@ public final class PathFinder{
     }
 
     private void demand(Layout l, int x, int y, int d, Sinks sinks, int[] tileCost){
-        if(!l.isFree(x, y)) return;
+        if(!l.isFree(x, y) || (sinks.demandEntry >> d & 1) == 0) return;
         int t = g.idx(x, y);
         push(t * 4 + d, tileCost[t], END_DEMAND, STEP, (float)sinks.capacity, -1);
     }
@@ -161,6 +181,8 @@ public final class PathFinder{
                     push(j * 4 + d, c + tileCost[j] + turn + crossed * JUNCTION, state, crossed, spare[state], joinTile[state]);
                 }
             }
+            //the end of a bridge hands items to everything around it
+            if(bridgeRange > 0 && !quiet(l, vx, vy)) continue;
             for(int k = 2; k <= bridgeRange; k++){
                 int bx = vx - k * Dir.DX[d], by = vy - k * Dir.DY[d];
                 if(!l.isFree(bx, by)) continue;
@@ -169,6 +191,17 @@ public final class PathFinder{
                 break;
             }
         }
+    }
+
+    private boolean clean;
+
+    /** Whether a bridge can end on the tile without mixing items on a dedicated belt. */
+    private boolean quiet(Layout l, int x, int y){
+        for(int s = 0; s < 4; s++){
+            int nx = x + Dir.DX[s], ny = y + Dir.DY[s];
+            if(g.in(nx, ny) && (clean ? l.isBelt(nx, ny) : l.isPure(nx, ny))) return false;
+        }
+        return true;
     }
 
     private void push(int state, int c, int next, int how, float sp, int join){

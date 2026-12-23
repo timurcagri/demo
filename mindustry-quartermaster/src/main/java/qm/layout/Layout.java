@@ -94,9 +94,14 @@ public final class Layout{
 
     /** Full copy, including lines and drills. */
     public Layout duplicate(){
+        return duplicate(s -> true);
+    }
+
+    /** Copy with all lines and with those drills whose sites pass a test. */
+    public Layout duplicate(java.util.function.IntPredicate sites){
         Layout r = new Layout(this);
         for(Line line : lines) r.addLine(line);
-        for(int[] d : drills) r.addStanding(d[0]);
+        for(int[] d : drills) if(sites.test(d[0])) r.addStanding(d[0]);
         return r;
     }
 
@@ -203,7 +208,7 @@ public final class Layout{
     /** Smallest spare capacity between a node and its sink. */
     double spare(int node, double capacity){
         double s = capacity;
-        for(int guard = 0; node >= 0 && guard < 2 * n; node = next[node], guard++) s = Math.min(s, capacity - flow[node]);
+        for(int guard = 0; node >= 0 && guard < 2 * n; node = next[node], guard++) s = Math.min(s, Math.min(capacity, lines.get(lineOf[node] - 1).limit) - flow[node]);
         return s;
     }
 
@@ -260,6 +265,7 @@ public final class Layout{
                 if(pure[t] != -1 && pure[t] != sites.item[s]) return NONE;
                 int node = node(t);
                 if(node == -1 || role[node] == Line.BRIDGE_OUT) continue;
+                if(pure[t] != -1 && posOf(lineOf[node] - 1, t) >= lines.get(lineOf[node] - 1).open) continue;
                 if(best != NONE && lineOf[best] == lineOf[node]){
                     if(downstream(best, node)) best = node;
                     continue;
@@ -326,6 +332,34 @@ public final class Layout{
     }
 
     //region queries for finished layouts
+
+    /** Index of the only line on a tile, or -1 when there is none or a crossing. */
+    public int lineAt(int tile){
+        int node = node(tile);
+        return node == -1 ? -1 : lineOf[node] - 1;
+    }
+
+    /** Site of the drill on a tile, or -1. */
+    public int siteOn(int x, int y){
+        return g.in(x, y) ? drillAt[g.idx(x, y)] : -1;
+    }
+
+    /** Index in {@link #drills} of the drill on a tile, or -1. */
+    public int drillOn(int x, int y){
+        if(!g.in(x, y) || drillAt[g.idx(x, y)] == -1) return -1;
+        for(int i = 0; i < drills.size(); i++) if(drills.get(i)[0] == drillAt[g.idx(x, y)]) return i;
+        return -1;
+    }
+
+    /** Whether a bridge ends on the tile; it hands items to everything around it. */
+    public boolean isBridgeEnd(int x, int y){
+        return g.in(x, y) && lineOf[g.idx(x, y)] > 0 && role[g.idx(x, y)] == Line.BRIDGE_OUT;
+    }
+
+    /** Whether any belt is planned on the tile. */
+    public boolean isBelt(int x, int y){
+        return g.in(x, y) && occ[g.idx(x, y)] > 0;
+    }
 
     /** Whether a belt on the tile is dedicated to one item. */
     public boolean isPure(int x, int y){

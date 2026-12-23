@@ -9,8 +9,10 @@ import mindustry.game.*;
 import mindustry.gen.*;
 import mindustry.type.*;
 import mindustry.world.*;
+import mindustry.world.blocks.distribution.*;
 import mindustry.world.blocks.storage.*;
 import mindustry.world.blocks.storage.CoreBlock.*;
+import qm.layout.*;
 import qm.model.*;
 import qm.plan.*;
 
@@ -24,7 +26,8 @@ import java.util.*;
 public final class Agent{
     public final Team team;
     public final Zone zone;
-    public final List<Demand> demands = new ArrayList<>();
+    /** Tiles that the player wants to be supplied; call {@link #changed} after changing the list. */
+    public final List<Customer> customers = new ArrayList<>();
     /** World positions of buildings that the agent has built. */
     public final IntSet owned = new IntSet();
 
@@ -63,6 +66,8 @@ public final class Agent{
     private int coreSize;
 
     public int completed, adopted, rebuilt, failed;
+    /** Receives notes about decisions, for troubleshooting; may be null. */
+    public java.util.function.Consumer<String> log;
 
     /** A step of a plan on its way to completion. */
     public static final class Task{
@@ -70,8 +75,12 @@ public final class Agent{
         public final Economy.Step step;
         /** What has to be built, known once the task has been started. */
         List<Placement> parts;
+        /** Drills that have to go. */
+        List<Placement> removals = List.of();
         long issued;
         int attempts;
+        /** Some parts have to wait until something else has been taken down. */
+        boolean waiting;
 
         Task(Works works, Economy.Step step){
             this.works = works;
@@ -170,9 +179,12 @@ public final class Agent{
 
         Plan next = brain.poll();
         if(next != null) adopt(next);
+        if(tick % 15 == 0) for(Customer c : customers) if(c.watch(this, unit, 0.25)) changed();
         if(!brain.busy() && tick >= thinkAt) think(core);
 
         execute(core);
+        if(drone.idle() && plan != null) serve(core);
+        if(tick % 30 == 0) flush();
     }
 
     private void spawn(CoreBuild core){
@@ -206,7 +218,8 @@ public final class Agent{
         if(!fresh) for(Task t : queue) if(t.works != works) return;
 
         Planner.Request q = new Planner.Request();
-        q.rebuild = fresh || thoughts % rebuildEvery == 0;
+        //nothing much has been built after the first plan, which had to be made in a hurry; so look again soon
+        q.rebuild = fresh || adopted == 1 || thoughts % rebuildEvery == 0;
         double budget = plan == null ? firstBudget : q.rebuild ? rebuildBudget : refineBudget;
         q.millis = (long)(budget * 1000);
         Problem p = observe(core);
@@ -243,6 +256,12 @@ public final class Agent{
                 q.from.byHand = p.byHand();
                 q.from.reserve = p.reserve;
                 q.from.otherIncome = p.otherIncome;
+                q.from.demandRate = new double[plan.bp.demands.size()];
+                q.from.demandCarry = new double[plan.bp.demands.size()];
+                for(Demand d : p.demands) for(int k = 0; k < plan.bp.demands.size(); k++) if(plan.bp.demands.get(k).id == d.id){
+                    q.from.demandRate[k] = d.rate;
+                    q.from.demandCarry[k] = d.carry;
+                }
                 q.rest = line.subList(ahead.count, line.size()).stream().mapToInt(s -> s.token).toArray();
             }
         }
@@ -277,11 +296,9 @@ public final class Agent{
             Tile o = oreTile[i];
             p.handTile[i] = o == null || !p.grid.in(o.x - p.grid.offX, o.y - p.grid.offY) ? -1 : p.grid.idx(o.x - p.grid.offX, o.y - p.grid.offY);
         }
-        for(Demand d : demands){
-            Demand c = d.copy();
-            c.x -= p.grid.offX;
-            c.y -= p.grid.offY;
-            p.demands.add(c);
+        for(Customer c : customers){
+            Demand d = c.demand(this, unit, p.grid.offX, p.grid.offY);
+            if(d != null) p.demands.add(d);
         }
         return p;
     }
@@ -298,13 +315,16 @@ public final class Agent{
         quota = Integer.MAX_VALUE;
         if(plan == null || p.bp != plan.bp){
             works = new Works(p.bp, team);
-            if(plan != null) rebuilt++;
+            if(plan != null){
+                rebuilt++;
+                if(log != null) log.accept("new ground plan " + p.bp.variant + ", value " + Math.round(p.value));
+            }
         }
         plan = p;
         economy = p.economy(p.start);
         state = works.survey(p.start);
         for(Economy.Step s : p.steps) queue.add(new Task(works, s));
-        income = economy.income(state);
+        measure();
         adopted++;
         thinkAt = pause > 1e6 ? Long.MAX_VALUE : tick + (long)((adopted == 1 ? 0.5 : pause) * 60);
     }
@@ -323,7 +343,7 @@ public final class Agent{
     }
 
     private boolean finished(CoreBuild core, Task t){
-        return t.step.type == Economy.CORE_UPGRADE ? core.block.size >= t.step.core.size : t.works.missing(t.parts).isEmpty();
+        return t.step.type == Economy.CORE_UPGRADE ? core.block.size >= t.step.core.size : t.works.missing(t.parts).isEmpty() && Blueprint.gone(t.removals, t.works);
     }
 
     private void execute(CoreBuild core){
@@ -343,7 +363,7 @@ public final class Agent{
         }
         if(changed){
             state = works.survey(state);
-            income = economy.income(state);
+            measure();
         }
         double[] open = open(), need = null;
         while(!queue.isEmpty() && active.size() < 3 && quota > 0){
@@ -360,6 +380,7 @@ public final class Agent{
             queue.removeFirst();
             if(quota != Integer.MAX_VALUE) quota--;
             t.parts = parts;
+            t.removals = t.works.bp.removals(t.step);
             active.add(t);
             issue(core, t);
             for(int i = 0; i < cost.length; i++) open[i] += cost[i];
@@ -367,6 +388,10 @@ public final class Agent{
         //orders can get lost when something is in the way; try again a few times
         for(int k = 0; k < active.size(); k++){
             Task t = active.get(k);
+            if(t.waiting && !demolishing(t)){
+                issue(core, t);
+                continue;
+            }
             if(t.issued != 0 && (tick - t.issued < 60 || pending(core, t))) continue;
             if(++t.attempts > 4){
                 active.remove(k--);
@@ -378,21 +403,103 @@ public final class Agent{
         mine(need == null ? best(stock, core.storageCapacity) : bottleneck(need));
     }
 
+    /** Updates what the model says about the present state. */
+    private void measure(){
+        income = economy.income(state);
+        double[] share = economy.beltShare(state);
+        for(Customer c : customers){
+            c.belt = 0;
+            c.problem = null;
+            for(int k = 0; k < share.length; k++){
+                if(plan.bp.demands.get(k).id != c.id) continue;
+                c.belt = share[k];
+                c.problem = plan.bp.problems[k];
+            }
+        }
+    }
+
+    /** Has the unit bring items to the customer that waits for them most urgently. */
+    private void serve(CoreBuild core){
+        Drone.Errand best = null;
+        double most = 0, open[] = null;
+        for(Customer c : customers){
+            Building b = c.building(this);
+            if(b == null || c.due < 1 || !b.allowDeposit() || !Customer.takes(b, c.item)) continue;
+            int batch = c.batch(b, unit), room = b.acceptStack(c.item, batch, unit);
+            int least = c.load(b, unit, customers.size());
+            if(Math.min(room, c.due) < least) continue;
+            if(open == null) open = open();
+            int amount = (int)Math.min(Math.min(room, c.due), core.items.get(c.item) - open[c.item.id] - reserve(c.item.id));
+            if(amount < least) continue;
+            double score = c.weight * plan.price[c.item.id] * amount / Drone.tripSeconds(unit, b);
+            if(score <= most) continue;
+            most = score;
+            best = new Drone.Errand(c, b, amount);
+        }
+        if(best != null) drone.errand = best;
+    }
+
     private double reserve(int i){
         return reserve == null ? 0 : reserve[i];
     }
 
+    /** Whether something of the agent is in the way of the task and going to be taken down. */
+    private boolean demolishing(Task t){
+        for(Placement p : t.works.missing(t.parts)){
+            for(Building b : t.works.obstacles(p)) if(owned.contains(b.pos()) && ordered(b.tile, true)) return true;
+        }
+        return false;
+    }
+
     /** Whether the builder still has orders for the task. */
     private boolean pending(CoreBuild core, Task t){
-        if(t.step.type == Economy.CORE_UPGRADE) return ordered(core.tile);
-        for(Placement p : t.works.missing(t.parts)) if(!ordered(t.works.origin(p))) return false;
+        if(t.step.type == Economy.CORE_UPGRADE) return ordered(core.tile, false);
+        for(Placement p : t.works.missing(t.parts)) if(!ordered(t.works.origin(p), false)) return false;
         return true;
     }
 
-    private boolean ordered(Tile t){
-        for(BuildPlan b : unit.plans()) if(b.x == t.x && b.y == t.y && !b.breaking) return true;
+    private boolean ordered(Tile t, boolean breaking){
+        for(BuildPlan b : unit.plans()) if(b.x == t.x && b.y == t.y && b.breaking == breaking) return true;
         return false;
     }
+
+    /**
+     * Belts to demands carry one item only. Anything else on them, for example from a belt that used to lead somewhere else, would
+     * block them for good, so such belts are taken down and built again.
+     */
+    private void flush(){
+        if(plan == null) return;
+        for(int k = dirty.size() - 1; k >= 0; k--){
+            BuildPlan o = dirty.get(k);
+            Tile t = Vars.world.tile(o.x, o.y);
+            if(t.build != null){
+                if(!ordered(t, true)) dirty.remove(k);
+                continue;
+            }
+            unit.addBuild(o, false);
+            owned.add(Point2.pack(o.x, o.y));
+            dirty.remove(k);
+        }
+        Grid g = plan.bp.g;
+        for(int l = 0; l < plan.bp.lineCount; l++){
+            Line line = plan.bp.layout.lines.get(l);
+            if(line.only == -1) continue;
+            for(int k = state.lineBuilt[l]; k < line.length(); k++){
+                Building b = Vars.world.build(line.tiles[k] % g.w + g.offX, line.tiles[k] / g.w + g.offY);
+                if(!(b instanceof Conveyor.ConveyorBuild c) || !owned.contains(b.pos())) continue;
+                boolean foreign = false;
+                for(int i = 0; i < c.len; i++) foreign |= c.ids[i].id != line.only;
+                if(!foreign || ordered(b.tile, true)) continue;
+                dirty.add(new BuildPlan(b.tile.x, b.tile.y, b.rotation, b.block));
+                unit.addBuild(new BuildPlan(b.tile.x, b.tile.y), false);
+                flushed++;
+            }
+        }
+    }
+
+    /** Belts that have been taken down to get rid of what was on them. */
+    private final List<BuildPlan> dirty = new ArrayList<>();
+    public int flushed;
 
     private void issue(CoreBuild core, Task t){
         t.issued = tick;
@@ -400,8 +507,23 @@ public final class Agent{
             unit.addBuild(new BuildPlan(core.tile.x, core.tile.y, 0, CatalogReader.block(t.step.core)));
             return;
         }
+        t.waiting = false;
+        for(Placement p : t.removals){
+            Building b = t.works.origin(p).build;
+            if(b != null && owned.contains(b.pos()) && b.block instanceof mindustry.world.blocks.production.Drill) unit.addBuild(new BuildPlan(b.tile.x, b.tile.y));
+        }
         for(Placement p : t.works.missing(t.parts)){
-            for(Building b : t.works.obstacles(p)) if(owned.contains(b.pos())) unit.addBuild(new BuildPlan(b.tile.x, b.tile.y));
+            boolean blocked = false;
+            for(Building b : t.works.obstacles(p)){
+                if(!owned.contains(b.pos())) continue;
+                if(!ordered(b.tile, true)) unit.addBuild(new BuildPlan(b.tile.x, b.tile.y));
+                blocked = true;
+            }
+            //the builder keeps only one order per tile, so building has to wait until the place is clear
+            if(blocked){
+                t.waiting = true;
+                continue;
+            }
             BuildPlan o = t.works.order(p);
             unit.addBuild(o);
             owned.add(Point2.pack(o.x, o.y));
@@ -411,6 +533,14 @@ public final class Agent{
     /** Gives up on a step and keeps away from the place for a while. */
     private void abandon(Task t){
         failed++;
+        if(log != null){
+            StringBuilder sb = new StringBuilder("gave up on ").append(Economy.typeName(t.step.type)).append(':');
+            if(t.parts != null) for(Placement p : t.works.missing(t.parts)){
+                Tile o = t.works.origin(p);
+                sb.append(' ').append(p.block.name).append('@').append(o.x).append(',').append(o.y).append(" r").append(p.rotation).append(" (there: ").append(o.block().name).append(o.build == null ? "" : " r" + o.build.rotation + (owned.contains(o.build.pos()) ? " mine" : " foreign")).append(')');
+            }
+            log.accept(sb.toString());
+        }
         if(t.parts != null){
             for(Placement p : t.works.missing(t.parts)){
                 Tile o = t.works.origin(p);

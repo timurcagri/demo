@@ -34,7 +34,13 @@ public final class Blueprint{
     public final List<Slot> lineSlots = new ArrayList<>();
     public final List<Slot> coreSlots = new ArrayList<>();
     public final List<Catalog.Core> coreUpgrades = new ArrayList<>();
-    public final List<DemandLine> demands = new ArrayList<>();
+    /** The player's demands, the belts that lead to them, and the ways to feed these. */
+    public final List<Demand> demands = new ArrayList<>();
+    public final List<SupplyPlanner.Outlet> outlets = new ArrayList<>();
+    public final List<SupplyPlanner.Link> links = new ArrayList<>();
+    public int nets;
+    /** Why no belt can lead to a demand, or null; per demand. */
+    public String[] problems = {};
     public String variant = "";
 
     /** A drill site and the drills that can stand on it over time. */
@@ -54,23 +60,6 @@ public final class Blueprint{
         public Placement placement(int level){
             return new Placement(levels[level], x, y, 0);
         }
-    }
-
-    /** A way to serve a demand: a belt from an unloader at the core, or a line with its own drills. */
-    public static final class DemandLine{
-        /** Index into the player's demand list. */
-        public int demand;
-        public int item;
-        /** Items per second that the consumer is expected to take. */
-        public double rate;
-        /** Value of one delivered item. */
-        public double worth;
-        public List<Placement> parts = new ArrayList<>();
-        /** Seconds until the first item arrives. */
-        public double latency;
-        /** Line with dedicated drills, or -1 when the demand is served from the core. */
-        public int line = -1;
-        public double drillRate;
     }
 
     public Blueprint(Layout l, Catalog cat, Catalog.Belt basic, Catalog.Belt fast, double[] siteScale){
@@ -122,8 +111,8 @@ public final class Blueprint{
         //a core that has grown takes the place of the belts that led to it
         if(is == null) return want.block.size == 1 && ground.core(want.x, want.y);
         if(want.block instanceof Catalog.Belt b){
-            //gates of factories take the place of belts
-            if(is.block == cat.underflow) return true;
+            //gates and routers take the place of belts
+            if(is.block == cat.underflow || is.block == cat.router) return true;
             return is.block instanceof Catalog.Belt c && c.nominal >= b.nominal - 1e-6 && is.rotation == want.rotation;
         }
         if(want.block instanceof Catalog.Drill d) return is.block instanceof Catalog.Drill e && e.size == d.size && (e == d || e.tier >= d.tier);
@@ -136,6 +125,20 @@ public final class Blueprint{
         return true;
     }
 
+    /** Whether none of the drills stands any more. */
+    public static boolean gone(List<Placement> removes, Ground ground){
+        for(Placement p : removes){
+            Placement q = ground.at(p.x, p.y);
+            if(q != null && q.block instanceof Catalog.Drill) return false;
+        }
+        return true;
+    }
+
+    /** Drills that a step has to take down although nothing is built in their place. */
+    public List<Placement> removals(Economy.Step s){
+        return s.type == Economy.DEMAND ? links.get(s.object).removes : List.of();
+    }
+
     /** Reads the state of the blueprint from the ground; everything else is taken from {@code like}. */
     public Economy.Start survey(Ground ground, Economy.Start like){
         Economy.Start s = Economy.Start.fresh(this, like.stock, like.core);
@@ -143,6 +146,10 @@ public final class Blueprint{
         s.byHand = like.byHand;
         s.otherIncome = like.otherIncome;
         s.reserve = like.reserve;
+        if(like.demandRate != null && like.demandRate.length == demands.size()){
+            s.demandRate = like.demandRate;
+            s.demandCarry = like.demandCarry;
+        }
         boolean[] slow = new boolean[treeCount], any = new boolean[treeCount];
         for(int l = 0; l < lineCount; l++){
             int k = layout.lines.get(l).length();
@@ -174,7 +181,10 @@ public final class Blueprint{
             for(int r = 0; r < slot.parts.length && s.coreSlot[i] == -1; r++) if(slot.parts[r] != null && stand(slot.parts[r], ground)) s.coreSlot[i] = r;
             if(s.coreSlot[i] != -1 && cat.crafters.get(s.coreSlot[i]).power > 0) s.coreSlotPanels[i] = slot.generator == null || !stands(slot.generator, ground);
         }
-        for(int i = 0; i < demands.size(); i++) s.demandDone[i] = stand(demands.get(i).parts, ground);
+        for(int i = 0; i < links.size(); i++){
+            SupplyPlanner.Link k = links.get(i);
+            s.linkDone[i] = s.lineBuilt[k.line] <= k.pos && (k.trunk == -1 || s.lineBuilt[k.trunk] <= k.trunkPos) && stand(k.parts, ground) && gone(k.removes, ground);
+        }
         return s;
     }
 
@@ -189,11 +199,21 @@ public final class Blueprint{
         for(int l = 0; l < lineCount; l++){
             Line line = layout.lines.get(l);
             int from = built ? state.lineBuilt[l] : 0, end = built ? line.length() : state.lineBuilt[l], n = 0;
+            if(line.demand != -1){
+                //belts to demands are kept or given up as a whole
+                if(!built || !started(l, state)) continue;
+                from = 0;
+            }
             int[] tiles = new int[line.length()];
             boolean absorbed = false, lost = false;
             for(int k = from; k < end; k++){
                 int x = line.tiles[k] % g.w + dx, y = line.tiles[k] / g.w + dy;
                 if(to.isCore(x, y)){
+                    if(line.demand != -1){
+                        from = k + 1;
+                        n = 0;
+                        continue;
+                    }
                     absorbed = true;
                     break;
                 }
@@ -216,6 +236,13 @@ public final class Blueprint{
             out.add(c);
         }
         return out;
+    }
+
+    /** Whether a belt to a demand, or one that ends in it, has been begun. */
+    private boolean started(int l, Economy.Start state){
+        if(state.lineBuilt[l] < layout.lines.get(l).length()) return true;
+        for(int i = 0; i < lineCount; i++) if(parent[i] == l && started(i, state)) return true;
+        return false;
     }
 
     /** Tiles between a position on a line and the sink, both included. */
@@ -252,8 +279,10 @@ public final class Blueprint{
                 out.addAll(slot.shared);
             }
             case Economy.DEMAND -> {
-                DemandLine d = demands.get(s.object);
-                out.addAll(d.parts);
+                SupplyPlanner.Link k = links.get(s.object);
+                if(k.trunk != -1) path(k.trunk, k.trunkPos, treeFast, out);
+                path(k.line, k.pos, treeFast, out);
+                out.addAll(k.parts);
             }
             default -> {}
         }

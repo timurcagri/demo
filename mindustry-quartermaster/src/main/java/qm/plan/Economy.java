@@ -28,6 +28,12 @@ public final class Economy{
     public static final double SATIATION = 0.6;
     /** How many later steps may be pulled forward while the next one is not affordable. */
     private static final int BACKFILL = 10;
+    /** Value of an item that reaches a demand of the player, relative to one in the core. */
+    private static final double DELIVERED = 12;
+    /** Value per second of having a demand supplied by a belt, which keeps working whatever the unit does. */
+    private static final double CONNECTED = 1;
+    /** Largest share of the unit's time that may go into carrying items to demands. */
+    private static final double MOST_CARRYING = 0.6;
 
     /** State from which the simulation starts. */
     public static final class Start{
@@ -49,7 +55,10 @@ public final class Economy{
         public int[] lineSlot, coreSlot;
         /** Power mode per core slot. */
         public boolean[] coreSlotPanels;
-        public boolean[] demandDone;
+        /** Whether a way to feed the demands exists. */
+        public boolean[] linkDone;
+        /** Per demand of the blueprint: items per second that it takes, and seconds per item that is carried by hand (0: impossible). */
+        public double[] demandRate, demandCarry;
 
         public static Start fresh(Blueprint bp, double[] stock, Catalog.Core core){
             Start s = new Start();
@@ -69,7 +78,9 @@ public final class Economy{
             s.coreSlot = new int[bp.coreSlots.size()];
             Arrays.fill(s.coreSlot, -1);
             s.coreSlotPanels = new boolean[bp.coreSlots.size()];
-            s.demandDone = new boolean[bp.demands.size()];
+            s.linkDone = new boolean[bp.links.size()];
+            s.demandRate = bp.demands.stream().mapToDouble(d -> d.rate).toArray();
+            s.demandCarry = bp.demands.stream().mapToDouble(d -> d.carry).toArray();
             return s;
         }
     }
@@ -77,7 +88,7 @@ public final class Economy{
     /** A concrete step of a simulated schedule. */
     public static final class Step{
         public int type, token;
-        /** Drill, tree, line slot, core slot, core index or demand line. */
+        /** Drill, tree, line slot, core slot, core index or link to a demand. */
         public int object;
         /** Drill level or recipe. */
         public int variant;
@@ -138,8 +149,16 @@ public final class Economy{
     private double[][] mineRate;
     private double[] buildSpeed;
     private int[] coreCap;
-    private double[][] demandCost;
-    private double[] demandTime;
+
+    //demands: a net is a set of demands for one item whose belts are connected with each other
+    private final int nets, wishes;
+    private int[] netItem, netTree, outNet, outLink, linkNet, linkTree;
+    private double[] linkTime, linkLatency;
+    private double[][] linkCost, linkShare;
+    private boolean[] demandTree;
+    /** Per demand: item, outlet or -1, rate, value per item, value per second of a belt, and seconds per item by hand. */
+    private int[] wItem, wOutlet;
+    private double[] wRate, wWorth, wBonus, wCarry;
 
     private final Start start;
 
@@ -156,9 +175,21 @@ public final class Economy{
     private double burn;
     private int coreIndex;
     private double cap;
-    private final boolean[] demandOn;
+    private final boolean[] linkOn;
+    /** Per net: what is asked for and what that is worth; the part that could be carried by hand and the time for it. */
+    private double[] netNeed, netValue, netBonus, netHand, netTime;
+    /** Per net: what belts bring, what has to come out of the core, and the part of that which is available. */
+    private double[] onBelts, rest, netRun;
+    private boolean[] netCore;
+    /** Per item: demands without a belt, their value, the time to carry it all, and the available part. */
+    private double[] handNeed, handWorth, handTime, handRun;
+    /** Share of the unit's time that goes into carrying, and what it mines per second in the rest of the time. */
+    private double busy;
+    private double[] hand;
+    private final double[] handLeft;
     private double t, wealth, integral, credit;
-    private boolean anyFactory;
+    /** Whether anything takes items out of the core, so that stocks can run empty. */
+    private boolean drains;
 
     //scratch for the step being prepared
     private final double[] cost;
@@ -192,6 +223,8 @@ public final class Economy{
         for(Catalog.Generator g : cat.generators) if(g.size == 1) mark(used, g.cost);
         if(cat.unloader != null) mark(used, cat.unloader.cost);
         for(Catalog.Core c : bp.coreUpgrades) mark(used, c.cost);
+        for(SupplyPlanner.Link k : bp.links) for(Placement q : k.parts) mark(used, q.block.cost);
+        for(Demand d : bp.demands) used[d.item] = true;
         int c = 0;
         local = new int[n];
         for(int i = 0; i < n; i++) local[i] = used[i] ? c++ : -1;
@@ -205,6 +238,8 @@ public final class Economy{
         s = new double[m];
         net = new double[m];
         mine = new double[m];
+        arriving = new double[m];
+        handLeft = new double[m];
         inflow = new double[m];
         cost = new double[m];
         reserve = pack(start.reserve);
@@ -215,7 +250,9 @@ public final class Economy{
         coreSlot = new int[bp.coreSlots.size()];
         factories = new int[recipes];
         run = new double[recipes];
-        demandOn = new boolean[bp.demands.size()];
+        nets = bp.nets;
+        wishes = bp.demands.size();
+        linkOn = new boolean[bp.links.size()];
         raw = new double[bp.treeCount * m];
         treeOut = new double[bp.treeCount * m];
 
@@ -384,21 +421,7 @@ public final class Economy{
                 slotCost[i][r] = pack(Slot.cost(cat, slot.parts[r]));
                 slotTime[i][r] = Slot.seconds(slot.parts[r]);
             }
-            //share of each item that passes the gate, the rest joins further downstream
-            double[] all = new double[m], up = new double[m];
-            for(int d = 0; d < dLine.length; d++){
-                if(dTree[d] != slot.tree) continue;
-                double rate = dRate[d][dRate[d].length - 1];
-                all[dItem[d]] += rate;
-                int p = dPos[d], l = dLine[d];
-                while(par[l] != -1){
-                    p = parPos[l];
-                    l = par[l];
-                }
-                if(p <= slot.pos) up[dItem[d]] += rate;
-            }
-            slotShare[i] = new double[m];
-            for(int q = 0; q < m; q++) slotShare[i][q] = all[q] > 0 ? up[q] / all[q] : 1;
+            slotShare[i] = share(slot.line, slot.pos);
         }
         int pairs = 0;
         for(Slot slot : bp.coreSlots) pairs = Math.max(pairs, slot.pair + 1);
@@ -438,18 +461,81 @@ public final class Economy{
             }
         }
         compileDepth();
-        demandCost = new double[bp.demands.size()][];
-        demandTime = new double[bp.demands.size()];
-        demandItem = new int[bp.demands.size()];
-        demandRate = new double[bp.demands.size()];
-        demandWorth = new double[bp.demands.size()];
-        for(int i = 0; i < bp.demands.size(); i++){
-            demandItem[i] = local[bp.demands.get(i).item];
-            demandRate[i] = bp.demands.get(i).rate;
-            demandWorth[i] = bp.demands.get(i).worth;
-            demandCost[i] = pack(Slot.cost(cat, bp.demands.get(i).parts));
-            demandTime[i] = Slot.seconds(bp.demands.get(i).parts);
+        compileDemands();
+    }
+
+    private void compileDemands(){
+        demandTree = new boolean[bp.treeCount];
+        netItem = new int[nets];
+        netTree = new int[nets];
+        netNeed = new double[nets];
+        netValue = new double[nets];
+        netBonus = new double[nets];
+        netHand = new double[nets];
+        netTime = new double[nets];
+        netRun = new double[nets];
+        onBelts = new double[nets];
+        rest = new double[nets];
+        netCore = new boolean[nets];
+        handNeed = new double[m];
+        handWorth = new double[m];
+        handTime = new double[m];
+        handRun = new double[m];
+        wItem = new int[wishes];
+        wOutlet = new int[wishes];
+        wWorth = new double[wishes];
+        wBonus = new double[wishes];
+        wRate = start.demandRate;
+        wCarry = start.demandCarry;
+        Arrays.fill(wOutlet, -1);
+        for(int i = 0; i < wishes; i++){
+            Demand d = bp.demands.get(i);
+            wItem[i] = local[d.item];
+            wWorth[i] = DELIVERED * price[local[d.item]] * d.weight;
+            wBonus[i] = CONNECTED * d.weight;
         }
+        int outs = bp.outlets.size(), n = bp.links.size();
+        outNet = new int[outs];
+        outLink = new int[outs];
+        Arrays.fill(outLink, -1);
+        for(int i = 0; i < outs; i++){
+            SupplyPlanner.Outlet o = bp.outlets.get(i);
+            wOutlet[o.demand] = i;
+            outNet[i] = o.net;
+            demandTree[bp.treeOf[o.line]] = true;
+            if(o.parent != -1) continue;
+            netItem[o.net] = local[o.item];
+            netTree[o.net] = bp.treeOf[o.line];
+        }
+        linkNet = new int[n];
+        linkTree = new int[n];
+        linkCost = new double[n][];
+        linkTime = new double[n];
+        linkShare = new double[n][];
+        linkLatency = new double[n];
+        for(int i = 0; i < n; i++){
+            SupplyPlanner.Link k = bp.links.get(i);
+            linkNet[i] = k.net;
+            linkCost[i] = pack(Slot.cost(cat, k.parts));
+            linkTime[i] = Slot.seconds(k.parts);
+            linkLatency[i] = bp.distance(k.line, k.pos) / bp.basic.tilesPerSecond;
+            linkTree[i] = k.trunk == -1 ? -1 : bp.treeOf[k.trunk];
+            if(k.outlet != -1) outLink[k.outlet] = i;
+            if(k.trunk != -1) linkShare[i] = share(k.trunk, k.trunkPos);
+        }
+    }
+
+    /** Fraction of what a tree collects, per item, that passes a tile. Unknown items are assumed to pass. */
+    private double[] share(int line, int pos){
+        double[] all = new double[m], up = new double[m], r = new double[m];
+        for(int d = 0; d < dLine.length; d++){
+            if(dTree[d] != bp.treeOf[line]) continue;
+            double rate = dRate[d][dRate[d].length - 1];
+            all[dItem[d]] += rate;
+            for(int l = dLine[d], p = dPos[d]; l != -1; p = parPos[l], l = par[l]) if(l == line && p <= pos) up[dItem[d]] += rate;
+        }
+        for(int q = 0; q < m; q++) r[q] = all[q] > 0 ? up[q] / all[q] : 1;
+        return r;
     }
 
     private void compileTokens(){
@@ -484,7 +570,7 @@ public final class Economy{
             if(p > 0 && panelPower > 0) list.add(new int[]{CORE_FACTORY, 1, r, count});
         }
         if(!bp.coreUpgrades.isEmpty()) list.add(new int[]{CORE_UPGRADE, 0, 0, cores.size() - 1});
-        for(int i = 0; i < bp.demands.size(); i++) list.add(new int[]{DEMAND, i, 0, 1});
+        for(int i = 0; i < bp.links.size(); i++) list.add(new int[]{DEMAND, i, 0, 1});
 
         tokens = list.size();
         dependencies(list);
@@ -500,7 +586,7 @@ public final class Economy{
         }
     }
 
-    /** Tokens that stand for factories. */
+    /** Tokens that depend on others: factories and links to demands. */
     int[] factoryTokens;
     /** Per token and item: whether the step yields the item. */
     boolean[][] produces;
@@ -524,7 +610,7 @@ public final class Economy{
             double[] made = null;
             tokenTree[t] = -1;
             if(type == NEW || type == UPGRADE){
-                produces[t][gItem[a]] = true;
+                produces[t][gItem[a]] = gTree[a] == -1 || !demandTree[gTree[a]];
                 tokenTree[t] = gTree[a];
                 made = dCost[gDrills[a][0]][b];
             }else if(type == LINE_FACTORY || type == CORE_FACTORY){
@@ -542,6 +628,11 @@ public final class Economy{
                 made = upCost.length > 1 ? upCost[1] : null;
             }else if(type == FAST_BELT){
                 made = fastCost;
+            }else if(type == DEMAND){
+                f.add(t);
+                uses[netItem[linkNet[a]]] = bp.links.get(a).outlet == -1;
+                tokenTree[t] = linkTree[a];
+                made = linkCost[a];
             }
             List<Integer> q = new ArrayList<>();
             for(int i = 0; i < m; i++) if(uses[i]) q.add(i);
@@ -561,7 +652,7 @@ public final class Economy{
 
     /** Tokens that yield an item where a given step can use it: on the same belts if it stands beside a belt. */
     int[] producers(int i, int token, boolean ingredient){
-        int k = ingredient && tType[token] == LINE_FACTORY ? tokenTree[token] : -1;
+        int k = ingredient && (tType[token] == LINE_FACTORY || tType[token] == DEMAND) ? tokenTree[token] : -1;
         return producerCache[(k + 1) * m + i][0];
     }
 
@@ -574,7 +665,7 @@ public final class Economy{
         fade = 1;
         burn = panelShare = 0;
         powered = onPanels = 0;
-        anyFactory = false;
+        drains = false;
         coreIndex = 0;
         for(int i = 0; i < m; i++){
             s[i] = start.stock[item[i]];
@@ -592,7 +683,7 @@ public final class Economy{
         Arrays.fill(pairShared, false);
         Arrays.fill(pairGenerator, false);
         Arrays.fill(pairPower, 0);
-        Arrays.fill(demandOn, false);
+        System.arraycopy(start.linkDone, 0, linkOn, 0, linkOn.length);
         for(int d = 0; d < level.length; d++){
             if(level[d] < 0) continue;
             if(dTree[d] == -1) inflow[dItem[d]] += dRate[d][level[d]];
@@ -601,7 +692,9 @@ public final class Economy{
         System.arraycopy(start.lineSlot, 0, lineSlot, 0, lineSlot.length);
         for(int k = 0; k < bp.treeCount; k++) treeRates(k);
         for(int i = 0; i < coreSlot.length; i++) if(start.coreSlot[i] != -1) occupy(i, start.coreSlot[i], start.coreSlotPanels[i]);
-        for(int i = 0; i < demandOn.length; i++) if(start.demandDone[i]) startDemand(i);
+        for(int i = 0; i < linkOn.length; i++) if(linkOn[i] && bp.links.get(i).core) drains = true;
+        for(int i = 0; i < wishes; i++) if(wCarry[i] > 0) drains = true;
+        connect();
         rates();
     }
 
@@ -609,8 +702,9 @@ public final class Economy{
     private void treeRates(int k){
         int o = k * m;
         double total = 0;
+        boolean sink = !demandTree[k];
         for(int i = 0; i < m; i++){
-            inflow[i] -= treeOut[o + i];
+            if(sink) inflow[i] -= treeOut[o + i];
             total += raw[o + i];
         }
         double c = treeFast[k] ? bp.fast.capacity : bp.basic.capacity;
@@ -630,10 +724,87 @@ public final class Economy{
             for(int i = 0; i < m; i++) if(rIn[r][i] > 0) x = Math.min(x, treeOut[o + i] * slotShare[j][i] / rIn[r][i]);
             for(int i = 0; i < m; i++) treeOut[o + i] += x * (rOut[r][i] - rIn[r][i]);
         }
-        for(int i = 0; i < m; i++) inflow[i] += treeOut[o + i];
+        if(sink) for(int i = 0; i < m; i++) inflow[i] += treeOut[o + i];
     }
 
     private boolean[] beltFuel;
+
+    /** Finds out which demands are connected and what they ask for. */
+    private void connect(){
+        if(wishes == 0) return;
+        Arrays.fill(netNeed, 0);
+        Arrays.fill(netValue, 0);
+        Arrays.fill(netBonus, 0);
+        Arrays.fill(netHand, 0);
+        Arrays.fill(netTime, 0);
+        Arrays.fill(netCore, false);
+        Arrays.fill(handNeed, 0);
+        Arrays.fill(handWorth, 0);
+        Arrays.fill(handTime, 0);
+        for(int j = 0; j < linkOn.length; j++) if(linkOn[j] && bp.links.get(j).core) netCore[linkNet[j]] = true;
+        for(int w = 0; w < wishes; w++){
+            double rate = wRate[w];
+            if(wOutlet[w] != -1 && connected(wOutlet[w])){
+                int k = outNet[wOutlet[w]];
+                netNeed[k] += rate;
+                netValue[k] += rate * wWorth[w];
+                netBonus[k] += wBonus[w];
+                if(wCarry[w] > 0){
+                    netHand[k] += rate;
+                    netTime[k] += rate * wCarry[w];
+                }
+            }else if(wCarry[w] > 0){
+                int i = wItem[w];
+                handNeed[i] += rate;
+                handWorth[i] += rate * wWorth[w];
+                handTime[i] += rate * wCarry[w];
+            }
+        }
+    }
+
+    private boolean connected(int o){
+        while(true){
+            SupplyPlanner.Outlet x = bp.outlets.get(o);
+            if(x.parent == -1) return lineBuilt[x.line] < len[x.line];
+            if(!linkOn[outLink[o]]) return false;
+            o = x.parent;
+        }
+    }
+
+    /** Serves the demands from drills beside their belts and from taps, before anything reaches the core. */
+    private void taps(){
+        for(int k = 0; k < nets; k++) onBelts[k] = Math.min(netNeed[k], treeOut[netTree[k] * m + netItem[k]]);
+        for(int j = 0; j < linkOn.length; j++){
+            if(!linkOn[j] || linkTree[j] == -1) continue;
+            int k = linkNet[j], i = netItem[k];
+            double take = Math.max(0, Math.min(netNeed[k] - onBelts[k], Math.min(net[i], treeOut[linkTree[j] * m + i] * linkShare[j][i])));
+            onBelts[k] += take;
+            net[i] -= take;
+        }
+        //the core has to provide the rest: on the belt if there is an unloader, otherwise by hand
+        for(int k = 0; k < nets; k++) rest[k] = netNeed[k] <= 0 ? 0 : (netNeed[k] - onBelts[k]) * (netCore[k] ? 1 : netHand[k] / netNeed[k]);
+    }
+
+    /** Hands out what the core provides to demands, as far as it is available. */
+    private void deliver(){
+        double time = 0;
+        for(int k = 0; k < nets; k++) if(!netCore[k] && netHand[k] > 0) time += rest[k] * netRun[k] * netTime[k] / netHand[k];
+        for(int i = 0; i < m; i++) time += handTime[i] * handRun[i];
+        double f = time > MOST_CARRYING ? MOST_CARRYING / time : 1;
+        busy = time * f;
+        for(int k = 0; k < nets; k++){
+            if(netNeed[k] <= 0) continue;
+            double got = rest[k] * netRun[k] * (netCore[k] ? 1 : f), all = Math.min(1, (onBelts[k] + got) / netNeed[k]);
+            net[netItem[k]] -= got;
+            if(netCore[k]) onBelts[k] += got;
+            demandValue += netValue[k] * all + netBonus[k] * Math.min(1, onBelts[k] / netNeed[k]);
+        }
+        for(int i = 0; i < m; i++){
+            if(handNeed[i] <= 0) continue;
+            net[i] -= handNeed[i] * handRun[i] * f;
+            demandValue += handWorth[i] * handRun[i] * f;
+        }
+    }
 
     /**
      * Net change per second of every stock, given which inputs have run out. Items are visited from raw materials to products, so
@@ -642,17 +813,36 @@ public final class Economy{
      */
     private void rates(){
         System.arraycopy(inflow, 0, net, 0, m);
-        demandValue = 0;
-        if(!anyFactory) return;
+        demandValue = busy = 0;
+        if(wishes > 0){
+            taps();
+            Arrays.fill(netRun, 1);
+            Arrays.fill(handRun, 1);
+        }
+        if(drains) consume();
+        if(wishes > 0) deliver();
+        handRates();
+    }
+
+    /** What the unit mines per second while it does not carry anything. */
+    private void handRates(){
+        hand = mineRate[coreIndex];
+        if(busy == 0) return;
+        for(int i = 0; i < m; i++) handLeft[i] = hand[i] * (1 - busy);
+        hand = handLeft;
+    }
+
+    /** Runs the factories and divides scarce items among everything that needs them. */
+    private void consume(){
+        System.arraycopy(net, 0, arriving, 0, m);
         Arrays.fill(run, 1);
-        Arrays.fill(demandRun, 1);
         double fire = 1;
         int fi = -1;
         if(burn > 0){
-            for(int i = 0; i < m; i++) if(fuel[i] && (fi == -1 || s[i] > s[fi] || s[i] == s[fi] && inflow[i] > inflow[fi])) fi = i;
+            for(int i = 0; i < m; i++) if(fuel[i] && (fi == -1 || s[i] > s[fi] || s[i] == s[fi] && arriving[i] > arriving[fi])) fi = i;
             if(fi == -1) fire = 0;
             else if(s[fi] <= 1e-6){
-                double need = burn, have = Math.max(0, inflow[fi]);
+                double need = burn, have = Math.max(0, arriving[fi]);
                 for(int r = 0; r < recipes; r++) need += factories[r] * rIn[r][fi];
                 fire = Math.min(1, have / need);
             }
@@ -661,13 +851,16 @@ public final class Economy{
         for(int q = 0; q < m; q++){
             int i = depthOrder[q];
             if(s[i] > 1e-6) continue;
-            double need = i == fi ? burn * fire : 0, have = inflow[i];
+            double need = i == fi ? burn * fire : 0, have = arriving[i];
             for(int r = 0; r < recipes; r++){
                 if(factories[r] == 0) continue;
                 need += factories[r] * run[r] * rIn[r][i];
                 have += factories[r] * run[r] * rOut[r][i];
             }
-            for(int j = 0; j < demandOn.length; j++) if(demandOn[j] && demandItem[j] == i) need += demandRate[j];
+            if(wishes > 0){
+                need += handNeed[i];
+                for(int k = 0; k < nets; k++) if(netItem[k] == i) need += rest[k];
+            }
             if(need <= have + 1e-9) continue;
             double f = Math.max(0, have) / need;
             for(int r = 0; r < recipes; r++) if(rIn[r][i] > 0) run[r] *= f;
@@ -676,25 +869,22 @@ public final class Economy{
                 for(int r = 0; r < recipes; r++) if(rPower[r] > 0) run[r] *= f;
                 fire *= f;
             }
-            for(int j = 0; j < demandOn.length; j++) if(demandItem[j] == i) demandRun[j] *= f;
+            if(wishes > 0){
+                handRun[i] *= f;
+                for(int k = 0; k < nets; k++) if(netItem[k] == i) netRun[k] *= f;
+            }
         }
         for(int r = 0; r < recipes; r++){
             double x = factories[r] * run[r];
             if(x > 0) for(int i = 0; i < m; i++) net[i] += x * (rOut[r][i] - rIn[r][i]);
         }
         if(fi != -1) net[fi] -= burn * fire;
-        for(int j = 0; j < demandOn.length; j++){
-            if(!demandOn[j]) continue;
-            double got = demandRate[j] * demandRun[j];
-            net[demandItem[j]] -= got;
-            demandValue += got * demandWorth[j];
-        }
     }
 
+    /** What reaches the core, after the taps. */
+    private final double[] arriving;
     private int[] depthOrder;
     private double[] rPower;
-    private int[] demandItem;
-    private double[] demandRate, demandWorth;
 
     /** Sorts items so that the ingredients of a product come before it. */
     private void compileDepth(){
@@ -713,7 +903,6 @@ public final class Economy{
         for(int i = 0; i < m; i++) depthOrder[i] = order[i];
     }
 
-    private final double[] demandRun = new double[64];
     private double demandValue;
     /** Fraction of powered core factories that run on panels. */
     private double panelShare;
@@ -728,7 +917,7 @@ public final class Economy{
             for(int i = 0; i < m; i++){
                 double r = net[i] + mine[i], a = s[i];
                 if(r < 0){
-                    if(a > 1e-6 && a < -r * h && anyFactory){
+                    if(a > 1e-6 && a < -r * h && drains){
                         h = a / -r;
                         event = true;
                     }
@@ -751,7 +940,7 @@ public final class Economy{
                     over += surplusPrice(i) * r;
                     continue;
                 }
-                if(r < -1e-6 && a <= 1e-6 && anyFactory) created -= r * h;
+                if(r < -1e-6 && a <= 1e-6 && drains) created -= r * h;
                 c1 += price[i] * (1 - 2 * bend * a) * r;
                 c2 -= price[i] * bend * r * r;
                 s[i] = a + r * h;
@@ -901,11 +1090,14 @@ public final class Economy{
                 build = 0.1;
             }
             case DEMAND -> {
-                if(demandOn[a]) return false;
+                if(linkOn[a]) return false;
+                SupplyPlanner.Link k = bp.links.get(a);
+                if(k.outlet != -1 && !connected(bp.outlets.get(k.outlet).parent)) return false;
                 object = a;
-                add(demandCost[a]);
-                build = demandTime[a];
-                if(bp.demands.get(a).line != -1) belts(bp.demands.get(a).line, 0);
+                add(linkCost[a]);
+                build = linkTime[a];
+                if(k.trunk != -1) belts(k.trunk, k.trunkPos);
+                belts(k.line, k.pos);
             }
             default -> {
                 return false;
@@ -946,6 +1138,7 @@ public final class Economy{
     /** Puts the prepared step into effect. */
     private void apply(int token){
         int a = tA[token], b = tB[token];
+        double before = demandValue;
         switch(tType[token]){
             case NEW, UPGRADE -> {
                 int d = object, k = dTree[d], i = dItem[d];
@@ -960,6 +1153,10 @@ public final class Economy{
                 }else{
                     raw[k * m + i] += gain;
                     treeRates(k);
+                    if(demandTree[k]){
+                        connect();
+                        break;
+                    }
                 }
                 //items are on their way for a while
                 double debt = gain * (tType[token] == NEW ? dLatency[d] : WARMUP);
@@ -981,9 +1178,19 @@ public final class Economy{
                 coreIndex = object;
                 setCapacity(coreCap[object]);
             }
-            case DEMAND -> startDemand(a);
+            case DEMAND -> {
+                SupplyPlanner.Link k = bp.links.get(a);
+                linkOn[a] = true;
+                if(k.trunk != -1) lay(k.trunk, k.trunkPos);
+                lay(k.line, k.pos);
+                if(k.core) drains = true;
+                for(int o : k.retires) retire(o);
+                connect();
+            }
         }
         rates();
+        //the first items have to travel all the way
+        if(tType[token] == DEMAND) credit -= fade * Math.max(0, demandValue - before) * linkLatency[a];
     }
 
     /** Takes a drill of an earlier plan out of the flows. */
@@ -1018,19 +1225,11 @@ public final class Economy{
                 burn += slot.generatorBurn;
             }
         }
-        anyFactory = true;
-    }
-
-    private void startDemand(int j){
-        demandOn[j] = true;
-        Blueprint.DemandLine d = bp.demands.get(j);
-        if(d.line != -1) lay(d.line, 0);
-        anyFactory = true;
+        drains = true;
     }
 
     /** Seconds until the prepared step can be paid for, infinite if never. Leaves the matching hand mining plan in {@link #mine}. */
     private double wait(double[] c){
-        double[] hand = mineRate[coreIndex];
         double fixed = 0;
         int open = 0;
         for(int i = 0; i < m; i++){
@@ -1095,7 +1294,6 @@ public final class Economy{
 
     /** Spends a share of the unit's time on the item that is worth most and still fits into the core. */
     private void mineBest(double share){
-        double[] hand = mineRate[coreIndex];
         int best = -1;
         for(int i = 0; i < m; i++){
             if(hand[i] <= 0 || s[i] >= cap) continue;
@@ -1190,7 +1388,7 @@ public final class Economy{
     /** Time until a stock runs empty. */
     private double next(){
         double h = Double.POSITIVE_INFINITY;
-        if(!anyFactory) return h;
+        if(!drains) return h;
         for(int i = 0; i < m; i++){
             double r = net[i] + mine[i];
             if(r < -1e-9 && s[i] > 1e-6) h = Math.min(h, s[i] / -r);
@@ -1247,7 +1445,7 @@ public final class Economy{
         while(t < horizon && n < limit){
             int best = -1;
             double bestKey = Double.POSITIVE_INFINITY, bestWait = 0;
-            double income = valueRate(value) + handValue(value);
+            double income = valueRate(value) + handValue(value), demand0 = demandValue;
             System.arraycopy(net, 0, net0, 0, m);
             for(int c = 0; c < tokens; c++){
                 if(tType[c] == CORE_UPGRADE || !prepare(c)) continue;
@@ -1256,7 +1454,7 @@ public final class Economy{
                 for(int i = 0; i < m; i++) spend += value[i] * cost[i];
                 saved.save();
                 apply(c);
-                double gain = valueRate(value) + demandValue * 5 + handValue(value) - income;
+                double gain = valueRate(value) + demandValue - demand0 + handValue(value) - income;
                 saved.restore();
                 if(gain <= 1e-9 || gain * (horizon - t - w - b) < spend) continue;
                 double effort = spend + income * (b + 0.3 * w);
@@ -1287,7 +1485,7 @@ public final class Economy{
 
     private double handValue(double[] value){
         double best = 0;
-        for(int i = 0; i < m; i++) best = Math.max(best, mineRate[coreIndex][i] * value[i]);
+        for(int i = 0; i < m; i++) best = Math.max(best, hand[i] * value[i]);
         return best;
     }
 
@@ -1295,10 +1493,10 @@ public final class Economy{
     private final class Saved{
         final double[] s = new double[m], net = new double[m], inflow = new double[m], raw = new double[Economy.this.raw.length], out = new double[treeOut.length];
         final int[] lineBuilt = new int[lines], lineSlot = new int[Economy.this.lineSlot.length], coreSlot = new int[Economy.this.coreSlot.length], factories = new int[recipes];
-        final boolean[] fast = new boolean[treeFast.length], shared = new boolean[pairShared.length], gen = new boolean[pairShared.length], demand = new boolean[demandOn.length];
+        final boolean[] fast = new boolean[treeFast.length], shared = new boolean[pairShared.length], gen = new boolean[pairShared.length], link = new boolean[linkOn.length];
         final double[] power = new double[pairShared.length];
         final int[] level = new int[Economy.this.level.length];
-        double burn, wealth, cap, bend, demandValue, panelShare;
+        double burn, wealth, cap, bend, demandValue, panelShare, credit, busy;
         int coreIndex, object, powered, onPanels;
         boolean any;
 
@@ -1316,7 +1514,9 @@ public final class Economy{
             System.arraycopy(pairShared, 0, shared, 0, shared.length);
             System.arraycopy(pairGenerator, 0, gen, 0, gen.length);
             System.arraycopy(pairPower, 0, power, 0, power.length);
-            System.arraycopy(demandOn, 0, demand, 0, demand.length);
+            System.arraycopy(linkOn, 0, link, 0, link.length);
+            credit = Economy.this.credit;
+            busy = Economy.this.busy;
             burn = Economy.this.burn;
             panelShare = Economy.this.panelShare;
             powered = Economy.this.powered;
@@ -1326,7 +1526,7 @@ public final class Economy{
             bend = Economy.this.bend;
             demandValue = Economy.this.demandValue;
             coreIndex = Economy.this.coreIndex;
-            any = anyFactory;
+            any = drains;
             object = Economy.this.object;
             System.arraycopy(Economy.this.level, 0, level, 0, level.length);
         }
@@ -1345,7 +1545,9 @@ public final class Economy{
             System.arraycopy(shared, 0, pairShared, 0, shared.length);
             System.arraycopy(gen, 0, pairGenerator, 0, gen.length);
             System.arraycopy(power, 0, pairPower, 0, power.length);
-            System.arraycopy(demand, 0, demandOn, 0, demand.length);
+            System.arraycopy(link, 0, linkOn, 0, link.length);
+            Economy.this.credit = credit;
+            Economy.this.busy = busy;
             Economy.this.burn = burn;
             Economy.this.panelShare = panelShare;
             Economy.this.powered = powered;
@@ -1355,9 +1557,11 @@ public final class Economy{
             Economy.this.bend = bend;
             Economy.this.demandValue = demandValue;
             Economy.this.coreIndex = coreIndex;
-            anyFactory = any;
+            drains = any;
             Economy.this.object = object;
             System.arraycopy(level, 0, Economy.this.level, 0, level.length);
+            connect();
+            handRates();
         }
     }
 
@@ -1371,6 +1575,19 @@ public final class Economy{
     /** Stock per catalog item. */
     public double[] stock(){
         return unpack(s);
+    }
+
+    /** Share of each demand of the blueprint that arrives on belts in a given state. */
+    public double[] beltShare(Start at){
+        Economy e = at == start ? this : new Economy(bp, at, unpack(price), surplus, horizon, discount);
+        e.reset();
+        double[] r = new double[wishes];
+        for(int w = 0; w < wishes; w++){
+            if(wOutlet[w] == -1 || !e.connected(wOutlet[w])) continue;
+            int k = outNet[wOutlet[w]];
+            r[w] = e.netNeed[k] <= 0 ? 1 : e.onBelts[k] / e.netNeed[k];
+        }
+        return r;
     }
 
     /** Net income per catalog item, without hand mining. */
@@ -1431,7 +1648,9 @@ public final class Economy{
         r.lineSlot = lineSlot.clone();
         r.coreSlot = coreSlot.clone();
         r.coreSlotPanels = slotPanels.clone();
-        r.demandDone = demandOn.clone();
+        r.linkDone = linkOn.clone();
+        r.demandRate = start.demandRate;
+        r.demandCarry = start.demandCarry;
         return r;
     }
 
@@ -1477,6 +1696,10 @@ public final class Economy{
         return created;
     }
 
+    public static String typeName(int type){
+        return new String[]{"drill", "upgrade", "fast belts", "factory at belt", "factory at core", "core upgrade", "supply"}[type];
+    }
+
     /** What a token stands for, comparable across blueprints; the first part ignores the tree. */
     private long key(int token, boolean tree){
         int a = tA[token], b = tB[token];
@@ -1487,7 +1710,7 @@ public final class Economy{
             }
             case CORE_FACTORY -> b * 2L + a;
             case LINE_FACTORY -> b;
-            case DEMAND -> bp.demands.get(a).demand;
+            case DEMAND -> bp.layout.lines.get(bp.links.get(a).line).demand * 4L + (bp.links.get(a).core ? 1 : bp.links.get(a).outlet == -1 ? 2 : 3);
             default -> 0;
         };
         k = k * 8 + tType[token];
@@ -1528,7 +1751,11 @@ public final class Economy{
             case LINE_FACTORY -> cat.crafters.get(tB[token]).name + " beside tree " + tA[token];
             case CORE_FACTORY -> cat.crafters.get(tB[token]).name + " at core" + (tA[token] == 1 ? " (panels)" : "");
             case CORE_UPGRADE -> "core upgrade";
-            default -> "demand " + tA[token];
+            default -> {
+                SupplyPlanner.Link k = bp.links.get(tA[token]);
+                String of = cat.items[item[netItem[k.net]]].name + " to demand " + bp.layout.lines.get(k.line).demand;
+                yield (k.core ? "unload " : k.outlet == -1 ? "divert " : "branch ") + of;
+            }
         };
     }
 

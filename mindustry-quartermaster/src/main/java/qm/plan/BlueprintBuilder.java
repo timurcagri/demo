@@ -111,7 +111,7 @@ public final class BlueprintBuilder{
     }
 
     /** @param ground what stands already */
-    public Blueprint build(Layout l, List<Side> sides, boolean fastBelts, Standing ground){
+    public Blueprint build(Layout l, List<Side> sides, boolean fastBelts, Standing ground, SupplyPlanner supply){
         this.ground = ground;
         gates.clear();
         Catalog.Belt basic = cat.belts.get(0), fast = null;
@@ -119,6 +119,12 @@ public final class BlueprintBuilder{
             for(Catalog.Belt b : cat.belts) if(b.capacity > basic.capacity && tech.affordable(b, stock) && fast == null) fast = b;
         }
         Blueprint bp = new Blueprint(l, cat, basic, fast, null);
+        bp.demands.addAll(supply.demands());
+        bp.outlets.addAll(supply.outlets);
+        bp.links.addAll(supply.links);
+        bp.nets = supply.nets;
+        bp.problems = supply.problems;
+        for(SupplyPlanner.Link k : bp.links) for(Placement p : k.parts) if(p.block == cat.underflow) gates.add(g.idx(p.x, p.y));
         addDrills(bp);
         addGhosts(bp);
         markWide(bp);
@@ -185,12 +191,18 @@ public final class BlueprintBuilder{
             d.levels = new Catalog.Drill[]{c};
             d.rates = new double[]{c.rate(out[0], out[1])};
             d.ghost = true;
-            for(Blueprint.Drill o : over){
-                o.replaces = Arrays.copyOf(o.replaces, o.replaces.length + 1);
-                o.replaces[o.replaces.length - 1] = bp.drills.size();
+            for(Blueprint.Drill o : over) o.replaces = append(o.replaces, bp.drills.size());
+            for(SupplyPlanner.Link k : bp.links){
+                for(Placement q : k.removes) if(q.x == p.x && q.y == p.y) k.retires = append(k.retires, bp.drills.size());
             }
             bp.drills.add(d);
         }
+    }
+
+    private static int[] append(int[] a, int v){
+        int[] r = Arrays.copyOf(a, a.length + 1);
+        r[a.length] = v;
+        return r;
     }
 
     private Standing ground;
@@ -207,6 +219,9 @@ public final class BlueprintBuilder{
                 for(int k = p; k < flow[l].length; k++) flow[l][k] += r;
             }
         }
+        double[] need = new double[bp.nets];
+        for(SupplyPlanner.Outlet o : bp.outlets) need[o.net] += o.rate;
+        for(SupplyPlanner.Outlet o : bp.outlets) Arrays.fill(flow[o.line], need[o.net]);
         for(int i = 0; i < bp.lineCount; i++){
             for(int k = 0; k < flow[i].length; k++) bp.wide[i][k] = flow[i][k] > bp.basic.capacity * 1.02;
         }
@@ -249,8 +264,9 @@ public final class BlueprintBuilder{
             if(ln.join != Line.CORE) continue;
             boolean[] items = new boolean[cat.itemCount()];
             for(Blueprint.Drill d : bp.drills) if(d.line != -1 && bp.treeOf[d.line] == t) items[d.item] = true;
-            int found = 0;
-            for(int k = ln.length() - 1; k >= 1 && found < 6; k--){
+            int found = 0, last = ln.length() - 1;
+            for(SupplyPlanner.Link link : bp.links) if(link.trunk == line) last = Math.min(last, link.trunkPos - 1);
+            for(int k = last; k >= 1 && found < 6; k--){
                 if(l.flowAt(line, k) < l.flowAt(line, ln.length() - 1) * 0.6) break;
                 for(int side = 1; side <= 3 && found < 6; side += 2){
                     Slot s = lineSlot(bp, line, k, side, items, joins);
@@ -301,6 +317,8 @@ public final class BlueprintBuilder{
             if(!fed || !any) continue;
             //the factory covers the tiles beside the gate and the following belts
             int[] corner = beside(tx, ty, d, sd, 0, c.size);
+            //a gate hands items to whatever is on its other side
+            if(!standing && l.isBelt(tx - Dir.DX[sd], ty - Dir.DY[sd])) continue;
             if(!standing && (!free(l, corner[0], corner[1], c.size) || touchesPure(l, corner[0], corner[1], c.size))) continue;
             List<Placement> parts = new ArrayList<>();
             parts.add(new Placement(cat.underflow, tx, ty, 0));

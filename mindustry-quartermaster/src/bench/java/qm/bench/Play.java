@@ -79,14 +79,19 @@ public final class Play{
             agent.finish = Double.parseDouble(System.getProperty("qm.finish", "Infinity"));
             Catalog cat = CatalogReader.read(Team.sharded, Vars.state.rules);
             int every = Integer.getInteger("qm.every", 60);
+            int[] now = {0};
+            if(Boolean.getBoolean("qm.log")) agent.log = s -> System.out.printf("%7.1fs %s%n", now[0] / 60.0, s);
+            Customers customers = new Customers(System.getProperty("qm.demand", ""), core, agent);
             Plan first = null;
             int from = 0;
             //the planner's objective, measured on what really happens
             double discount = 0.7 / seconds, average = 0;
             for(int t = 0; t <= seconds * 60; t++){
-                brain.tick = t;
+                brain.tick = now[0] = t;
                 agent.update();
                 Headless.tick();
+                customers.update(t);
+                if(agent.log != null) customers.inspect(t);
                 if(first == null && agent.plan() != null){
                     from = t;
                     first = agent.plan();
@@ -106,11 +111,12 @@ public final class Play{
                     if(open) more = "predicted " + Inspect.vec(cat, PlanDemo.round(first.economy(first.start).stockAt(first.seq, (t - from) / 60.0)));
                     else more = "income " + Inspect.vec(cat, agent.plan().economy(agent.plan().start).income(agent.state()));
                     System.out.printf("%5ds done %3d open %3d plans %d/%d failed %d worth %.0f | %s | %s%n", t / 60, agent.completed, agent.remaining(), agent.adopted, agent.rebuilt, agent.failed, Prices.worth(real, first.price), Inspect.vec(cat, real), more);
+                    if(!customers.isEmpty()) System.out.println("       " + customers.report());
                 }
             }
             if(Boolean.getBoolean("qm.show")) PlanDemo.describe(open ? first : agent.plan());
             if(System.getProperty("qm.image") != null) LayoutDemo.render(agent.plan().bp.layout, cat, new java.io.File(System.getProperty("qm.image") + "-" + map.replace('/', '-') + ".png"));
-            System.out.printf("unit: building %.1fs mining %.1fs mined %s | thinking %.1fs%n", agent.drone().building / 60.0, agent.drone().mining / 60.0, Arrays.toString(Arrays.copyOf(agent.drone().mined, 10)), brain.spent);
+            System.out.printf("unit: building %.1fs mining %.1fs carrying %.1fs flushed %d mined %s | thinking %.1fs%n", agent.drone().building / 60.0, agent.drone().mining / 60.0, agent.drone().carrying / 60.0, agent.flushed, Arrays.toString(Arrays.copyOf(agent.drone().mined, 10)), brain.spent);
             pool.shutdownNow();
         });
     }

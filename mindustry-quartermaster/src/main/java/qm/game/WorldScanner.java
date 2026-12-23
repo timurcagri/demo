@@ -6,6 +6,9 @@ import mindustry.content.*;
 import mindustry.game.*;
 import mindustry.type.*;
 import mindustry.world.*;
+import mindustry.world.blocks.distribution.*;
+import mindustry.world.blocks.production.*;
+import mindustry.world.blocks.storage.*;
 import mindustry.world.blocks.storage.CoreBlock.*;
 import qm.model.*;
 
@@ -43,10 +46,17 @@ public final class WorldScanner{
                 Item drop = t.drop();
                 if(drop != null) g.ore[i] = drop.id;
                 g.free[i] = isFree(team, t, mine);
+                g.emits[i] = t.build != null && (mine == null || !mine.owns(t)) && emits(t.block());
                 g.water[i] = t.floor().liquidDrop == Liquids.water && (t.block() == Blocks.air || mine != null && mine.owns(t));
             }
         }
         return g;
+    }
+
+    /** Whether a block passes items to neighbours without being asked. */
+    private static boolean emits(Block b){
+        return b instanceof Drill || b instanceof GenericCrafter || b instanceof Separator || b instanceof Router || b instanceof Sorter
+            || b instanceof OverflowGate || b instanceof Unloader || b instanceof ItemBridge || b instanceof Junction || b instanceof MassDriver;
     }
 
     private static boolean isFree(Team team, Tile t, Own mine){

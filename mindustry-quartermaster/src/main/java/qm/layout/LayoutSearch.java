@@ -25,6 +25,8 @@ public final class LayoutSearch{
         /** Extraction rate per item up to which it has its full value; beyond it counts {@link #surplus} of it. */
         public double[] target;
         public double surplus = 0.15;
+        /** Items per second that the player's demands take, and what one item is worth there in addition to its price. */
+        public double[] need, needWorth;
         /** Value per second that a belt tile has to earn, and the same per unit of construction cost for drills. */
         public double beltCost = 0.006, costRate = 0.003;
         /** Number of lines that may end in the core. */
@@ -121,8 +123,14 @@ public final class LayoutSearch{
         return best;
     }
 
+    /** Cost of a belt per tile, higher where it would cover ore; for routes that are planned outside the search. */
+    public int[] tileCosts(){
+        return tileCost;
+    }
+
     public double score(Layout l){
         double v = -prm.beltCost * l.beltCount();
+        if(prm.need != null) for(int i = 0; i < l.out.length; i++) v += prm.needWorth[i] * Math.min(l.out[i], prm.need[i]);
         for(int i = 0; i < l.out.length; i++) v += prm.price[i] * (Math.min(l.out[i], prm.target[i]) + prm.surplus * Math.max(0, l.out[i] - prm.target[i]));
         for(int[] d : l.drills) if(!standing[d[0]]) v -= siteCost[d[0]];
         if(prm.beside != null){
@@ -138,7 +146,8 @@ public final class LayoutSearch{
     private double gain(Layout l, int s){
         int it = sites.item[s];
         double r = sites.rate[s], room = Math.max(0, Math.min(r, prm.target[it] - l.out[it]));
-        return prm.price[it] * (room + prm.surplus * (r - room)) - (standing[s] ? 0 : siteCost[s]);
+        double more = prm.need == null ? 0 : prm.needWorth[it] * Math.max(0, Math.min(r, prm.need[it] - l.out[it]));
+        return more + prm.price[it] * (room + prm.surplus * (r - room)) - (standing[s] ? 0 : siteCost[s]);
     }
 
     //region mixtures

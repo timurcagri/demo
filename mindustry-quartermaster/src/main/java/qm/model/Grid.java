@@ -14,6 +14,8 @@ public final class Grid{
     public final boolean[] zone;
     /** Liquid tiles where a water pump can stand. */
     public final boolean[] water;
+    /** Tiles of buildings of the player that hand items to whatever is beside them. */
+    public final boolean[] emits;
     /** Lower left corner and size of the core. */
     public int coreX, coreY, coreSize;
 
@@ -27,6 +29,7 @@ public final class Grid{
         free = new boolean[w * h];
         zone = new boolean[w * h];
         water = new boolean[w * h];
+        emits = new boolean[w * h];
     }
 
     public int idx(int x, int y){

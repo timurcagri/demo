@@ -171,18 +171,33 @@ public final class Planner{
             prm.atCore = new Refinery(cat, recipes, price, prm.costRate);
             prm.coreShare = 0.6;
         }
+        double[] need = cat.zero();
+        prm.need = need;
+        prm.needWorth = cat.zero();
+        for(Demand d : p.demands){
+            need[d.item] += d.rate;
+            prm.needWorth[d.item] = Math.max(prm.needWorth[d.item], price[d.item] * NEEDED * d.weight);
+        }
         Layout base = inherited.duplicate();
         BlueprintBuilder.reserve(base, fresh);
+        LayoutSearch search = new LayoutSearch(p.grid, cat, sites, prm);
+        SupplyPlanner supply = new SupplyPlanner(p, tech, search.tileCosts());
+        for(BlueprintBuilder.Side s : sides) for(int o = 1; o <= s.depth; o++) for(int a = s.at - s.depth; a <= s.at + s.depth; a++){
+            int[] t = BlueprintBuilder.sideTile(p.grid, s.dir, a, o);
+            supply.avoid(t[0], t[1], 1);
+        }
+        supply.corridors(base);
         List<Integer> drills = new ArrayList<>();
         for(Placement q : p.plannedDrills){
             int s = sites.siteAt(q.x, q.y, q.block.size);
             if(s != -1) drills.add(s);
         }
-        Layout l = new LayoutSearch(p.grid, cat, sites, prm).run(base, p.plannedLines, drills);
+        Layout l = search.run(base, p.plannedLines, drills);
+        supply.sources(l);
         Plan plan = new Plan();
         plan.problem = p;
         plan.price = price;
-        plan.bp = new BlueprintBuilder(p.grid, cat, tech, p.stock).build(l, sides, true, p.standing);
+        plan.bp = new BlueprintBuilder(p.grid, cat, tech, p.stock).build(l, sides, true, p.standing, supply);
         if(next != null) plan.bp.coreUpgrades.add(next);
         plan.bp.variant = v.toString();
         plan.start = start(p, plan.bp);
@@ -195,6 +210,8 @@ public final class Planner{
         return plan;
     }
 
+    /** How much more the ground plan values items that are in demand, relative to their price. */
+    private static final double NEEDED = 3;
     /** Tiles that factories at the core may extend from it. */
     private static final int SIDE_DEPTH = 2;
 
@@ -234,7 +251,7 @@ public final class Planner{
         }
         //the next larger core covers more ground; belts there are absorbed, anything else would be in the way
         if(next != null) l.beltsOnly(g.coreX - shift(g, next), g.coreY - shift(g, next), next.size);
-        for(Line line : p.lines) if(l.fits(line)) l.addLine(line);
+        for(Line line : p.lines) if((line.demand == -1 || SupplyPlanner.valid(p, line)) && l.fits(line)) l.addLine(line);
         for(Placement q : p.standing.all()){
             if(!(q.block instanceof Catalog.Drill)) continue;
             int s = sites.siteAt(q.x, q.y, q.block.size);

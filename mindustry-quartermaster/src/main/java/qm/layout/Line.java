@@ -4,7 +4,7 @@ import java.util.*;
 
 /**
  * One belt line: a chain of tiles from its first tile to a sink. The sink is the core, a demand tile or a tile of another line.
- * Lines are immutable once created, which lets the layout search recombine them freely.
+ * The course of a line never changes, which lets the layout search recombine lines freely.
  */
 public final class Line{
     /** Roles of a tile within its line. */
@@ -23,14 +23,28 @@ public final class Line{
     public final List<Integer> sites = new ArrayList<>();
     /** Item that the line is dedicated to, or -1 for mixed lines. */
     public int only = -1;
-    /** Demand served by this line, or -1. */
+    /** Stable id of the demand served by this line, or -1. */
     public int demand = -1;
+    /** Items per second that can be put on the line, if that is less than what a belt can carry. */
+    public double limit = Double.POSITIVE_INFINITY;
+    /** Number of leading tiles where drills may add to a dedicated line. */
+    public int open = Integer.MAX_VALUE;
 
     public Line(int[] tiles, byte[] dirs, byte[] roles, int join){
         this.tiles = tiles;
         this.dirs = dirs;
         this.roles = roles;
         this.join = join;
+    }
+
+    /** Copy with its own limits. */
+    public Line copy(){
+        Line l = new Line(tiles, dirs, roles, join);
+        l.only = only;
+        l.demand = demand;
+        l.limit = limit;
+        l.open = open;
+        return l;
     }
 
     public int length(){
