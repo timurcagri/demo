@@ -10,7 +10,10 @@ import qm.plan.*;
 import java.util.*;
 import java.util.concurrent.*;
 
-/** Lets the agent play on a map in the real engine and compares the outcome with its own prediction. */
+/**
+ * Lets the agent play on a map in the real engine. Arguments: map, radius of the allowed zone, seconds. With -Dqm.open=true the
+ * first plan is carried out without corrections, which shows how good the predictions of the model are.
+ */
 public final class Play{
     /** Plans on the calling thread and hands the result over after as many ticks as planning took. */
     static final class ChargedBrain implements Agent.Brain{
@@ -19,6 +22,7 @@ public final class Play{
         long tick;
         /** Wall clock seconds per second that the same work takes with all processors. */
         double slowdown = 1;
+        double spent;
 
         @Override
         public void submit(Agent.Job job){
@@ -28,7 +32,9 @@ public final class Play{
             }catch(InterruptedException e){
                 throw new RuntimeException(e);
             }
-            due = tick + (long)((System.nanoTime() - t0) / 1e9 * 60 / slowdown);
+            double took = (System.nanoTime() - t0) / 1e9 / slowdown;
+            spent += took;
+            due = tick + (long)(took * 60);
         }
 
         @Override
@@ -48,51 +54,63 @@ public final class Play{
     public static void main(String[] args){
         String map = args[0];
         int radius = Integer.parseInt(args[1]);
-        long millis = Long.parseLong(args[2]);
-        int seconds = Integer.parseInt(args[3]);
+        int seconds = Integer.parseInt(args[2]);
+        boolean open = Boolean.getBoolean("qm.open");
         Headless.run(() -> {
             Headless.loadMap(map, 1);
             CoreBuild core = Team.sharded.core();
-            //several runs can share the machine; each then gets one thread and proportionally more time
+            //with a slowdown of 4, one thread stands in for four, so that several runs can share the machine
             int threads = Integer.getInteger("qm.threads", 4);
-            double slowdown = 4.0 / threads;
+            double slowdown = Double.parseDouble(System.getProperty("qm.slowdown", "1"));
             ExecutorService pool = Executors.newFixedThreadPool(threads);
             Planner planner = new Planner(pool, threads);
             planner.seed = Integer.getInteger("qm.seed", 1);
+            planner.verbose = Boolean.getBoolean("qm.verbose");
             planner.limitVariants = Integer.getInteger("qm.variants", 99);
             ChargedBrain brain = new ChargedBrain();
             brain.slowdown = slowdown;
-            Agent agent = new Agent(Team.sharded, Inspect.around(core, radius), brain, p -> planner.plan(p, (long)(millis * slowdown)));
-            agent.horizon = args.length > 4 ? Double.parseDouble(args[4]) : 600;
+            Agent agent = new Agent(Team.sharded, Inspect.around(core, radius), brain, q -> {
+                q.millis = (long)(q.millis * slowdown);
+                return planner.answer(q);
+            });
+            agent.horizon = Double.parseDouble(System.getProperty("qm.horizon", "600"));
+            agent.firstBudget = Double.parseDouble(System.getProperty("qm.first", open ? "3" : "1"));
+            agent.pause = open ? 1e9 : Double.parseDouble(System.getProperty("qm.pause", "12"));
+            agent.finish = Double.parseDouble(System.getProperty("qm.finish", "Infinity"));
             Catalog cat = CatalogReader.read(Team.sharded, Vars.state.rules);
-            int adopted = -1;
-            Economy.Step[] pred = null;
+            int every = Integer.getInteger("qm.every", 60);
+            Plan first = null;
+            int from = 0;
+            //the planner's objective, measured on what really happens
+            double discount = 0.7 / seconds, average = 0;
             for(int t = 0; t <= seconds * 60; t++){
                 brain.tick = t;
                 agent.update();
                 Headless.tick();
-                if(adopted == -1 && agent.plan() != null){
-                    adopted = t;
-                    Plan p = agent.plan();
-                    System.out.printf("plan after %.1fs: variant %s value %.0f steps %d evaluations %d%n", t / 60.0, p.bp.variant, p.value, p.steps.size(), p.evaluations);
-                    pred = p.steps.toArray(new Economy.Step[0]);
+                if(first == null && agent.plan() != null){
+                    from = t;
+                    first = agent.plan();
+                    System.out.printf("plan after %.1fs: variant %s value %.0f steps %d evaluations %d%n", t / 60.0, first.bp.variant, first.value, first.steps.size(), first.evaluations);
                 }
-                if(t % (60 * Integer.getInteger("qm.every", 60)) == 0 && agent.plan() != null){
-                    Plan p = agent.plan();
-                    double at = (t - adopted) / 60.0;
-                    int due = 0;
-                    for(Economy.Step s : pred) if(s.finish <= at) due++;
-                    Economy eco = p.economy(p.start);
-                    double[] predicted = eco.stockAt(p.seq, at);
-                    double[] real = cat.zero();
+                double[] real = null;
+                if(t % 60 == 0){
+                    real = cat.zero();
                     core = Team.sharded.core();
                     for(int i = 0; i < real.length; i++) real[i] = core.items.get(i);
-                    if(args.length > 5) System.out.println("      " + agent.debug());
-                    System.out.printf("%4ds steps %3d/%3d (due %3d) | real %s | predicted %s%n", t / 60, agent.completed, pred.length, due, Inspect.vec(cat, real), Inspect.vec(cat, PlanDemo.round(predicted)));
+                    if(first != null) average += Economy.worth(real, first.price, core.storageCapacity) * Math.exp(-discount * t / 60) * discount;
+                    if(t == seconds * 60) System.out.printf("SCORE %.0f (time average %.0f, final %.0f)%n", average + Economy.worth(real, first.price, core.storageCapacity) * Math.exp(-discount * seconds), average, Economy.worth(real, first.price, core.storageCapacity));
+                }
+                if(t % (60 * every) == 0 && first != null){
+                    if(Boolean.getBoolean("qm.debug")) System.out.println("      " + agent.debug());
+                    String more;
+                    if(open) more = "predicted " + Inspect.vec(cat, PlanDemo.round(first.economy(first.start).stockAt(first.seq, (t - from) / 60.0)));
+                    else more = "income " + Inspect.vec(cat, agent.plan().economy(agent.plan().start).income(agent.state()));
+                    System.out.printf("%5ds done %3d open %3d plans %d/%d failed %d worth %.0f | %s | %s%n", t / 60, agent.completed, agent.remaining(), agent.adopted, agent.rebuilt, agent.failed, Prices.worth(real, first.price), Inspect.vec(cat, real), more);
                 }
             }
-            if(Boolean.getBoolean("qm.show")) PlanDemo.describe(agent.plan());
-            System.out.printf("unit: building %.1fs mining %.1fs mined %s%n", agent.drone().building / 60.0, agent.drone().mining / 60.0, Arrays.toString(Arrays.copyOf(agent.drone().mined, 10)));
+            if(Boolean.getBoolean("qm.show")) PlanDemo.describe(open ? first : agent.plan());
+            if(System.getProperty("qm.image") != null) LayoutDemo.render(agent.plan().bp.layout, cat, new java.io.File(System.getProperty("qm.image") + "-" + map.replace('/', '-') + ".png"));
+            System.out.printf("unit: building %.1fs mining %.1fs mined %s | thinking %.1fs%n", agent.drone().building / 60.0, agent.drone().mining / 60.0, Arrays.toString(Arrays.copyOf(agent.drone().mined, 10)), brain.spent);
             pool.shutdownNow();
         });
     }

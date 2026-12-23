@@ -5,18 +5,17 @@ import mindustry.*;
 import mindustry.entities.units.*;
 import mindustry.game.*;
 import mindustry.gen.*;
+import mindustry.type.*;
 import mindustry.world.*;
 import mindustry.world.blocks.distribution.*;
-import mindustry.world.blocks.production.*;
 import mindustry.world.blocks.storage.*;
-import qm.layout.*;
 import qm.model.*;
 import qm.plan.*;
 
 import java.util.*;
 
 /** Connects a blueprint with the world: what of it stands, and which orders would build the rest. Game thread only. */
-public final class Works{
+public final class Works implements Blueprint.Ground{
     public final Blueprint bp;
     private final Team team;
     private final Grid g;
@@ -35,28 +34,38 @@ public final class Works{
         return Vars.world.tile(p.x + g.offX + o, p.y + g.offY + o);
     }
 
-    /** Whether the placement, or something at least as good, stands. */
-    public boolean stands(Placement p){
-        Tile t = origin(p);
-        if(t == null || t.build == null || t.build.team != team || t.build.tile != t) return false;
-        Block want = CatalogReader.block(p.block), is = t.block();
-        if(p.block instanceof Catalog.Belt){
-            if(is instanceof OverflowGate && !(want instanceof OverflowGate)) return true;
-            return is instanceof Conveyor c && c.speed >= ((Conveyor)want).speed - 1e-6f && t.build.rotation == p.rotation;
-        }
-        if(p.block instanceof Catalog.Drill d){
-            return is instanceof Drill b && is.size == want.size && (is == want || b.tier >= d.tier);
-        }
-        if(is != want || want.rotate && t.build.rotation != p.rotation) return false;
-        if(p.configKind == Placement.ITEM) return t.build.config() == Vars.content.item(p.configA);
-        if(p.configKind == Placement.LINK) return t.build.config() instanceof Point2 q && q.x == p.configA && q.y == p.configB;
-        return true;
+    /** Building with its lower left corner on a local tile, translated for the planner. */
+    @Override
+    public Placement at(int x, int y){
+        return read(cat, g, Vars.world.build(x + g.offX, y + g.offY), team, x, y);
     }
 
-    /** Parts of a step that are not standing. */
-    public List<Placement> missing(Economy.Step s, boolean[] treeFast){
+    @Override
+    public boolean core(int x, int y){
+        return Vars.world.build(x + g.offX, y + g.offY) instanceof CoreBlock.CoreBuild c && c.team == team;
+    }
+
+    static Placement read(Catalog cat, Grid g, Building b, Team team, int x, int y){
+        if(b == null || b.team != team) return null;
+        int o = (b.block.size - 1) / 2;
+        if(b.tile.x - o - g.offX != x || b.tile.y - o - g.offY != y) return null;
+        Catalog.Block c = cat.block(b.block.id);
+        if(c == null) return null;
+        Object config = b.config();
+        if(config instanceof Item i) return Placement.item(c, x, y, i.id);
+        if(config instanceof Point2 q && b instanceof ItemBridge.ItemBridgeBuild) return Placement.link(c, x, y, 0, q.x, q.y);
+        return new Placement(c, x, y, b.block.rotate ? b.rotation : 0);
+    }
+
+    /** Whether the placement, or something at least as good, stands. */
+    public boolean stands(Placement p){
+        return bp.stands(p, this);
+    }
+
+    /** Parts that are not standing. */
+    public List<Placement> missing(List<Placement> parts){
         List<Placement> out = new ArrayList<>();
-        for(Placement p : bp.parts(s, treeFast)) if(!stands(p)) out.add(p);
+        for(Placement p : parts) if(!stands(p)) out.add(p);
         return out;
     }
 
@@ -90,60 +99,20 @@ public final class Works{
 
     /** Reads the state of the blueprint from the world. */
     public Economy.Start survey(Economy.Start like){
-        Economy.Start s = Economy.Start.fresh(bp, like.stock, like.core);
-        s.capacity = like.capacity;
-        s.byHand = like.byHand;
-        s.otherIncome = like.otherIncome;
-        s.reserve = like.reserve;
-        boolean[] slow = new boolean[bp.treeCount], any = new boolean[bp.treeCount];
-        for(int l = 0; l < bp.lineCount; l++){
-            Line line = bp.layout.lines.get(l);
-            int k = line.length();
-            while(k > 0 && stands(bp.belt(l, k - 1, false))){
-                k--;
-                if(bp.fast != null && bp.wide[l][k]){
-                    any[bp.treeOf[l]] = true;
-                    if(!stands(bp.belt(l, k, true))) slow[bp.treeOf[l]] = true;
-                }
-            }
-            s.lineBuilt[l] = k;
-        }
-        for(int k = 0; k < bp.treeCount; k++) s.treeFast[k] = like.treeFast[k] || any[k] && !slow[k];
-        for(int i = 0; i < bp.drills.size(); i++){
-            Blueprint.Drill d = bp.drills.get(i);
-            if(d.line != -1 && s.lineBuilt[d.line] > d.pos) continue;
-            for(int v = d.levels.length - 1; v >= 0; v--){
-                if(!stands(d.placement(v))) continue;
-                s.drillLevel[i] = v;
-                break;
-            }
-        }
-        for(int i = 0; i < bp.lineSlots.size(); i++) s.lineSlot[i] = recipe(bp.lineSlots.get(i));
-        for(int i = 0; i < bp.coreSlots.size(); i++){
-            Slot slot = bp.coreSlots.get(i);
-            int r = recipe(slot);
-            if(r == -1) continue;
-            boolean ok = true;
-            for(Placement p : slot.shared) ok &= stands(p);
-            if(!ok) continue;
-            s.coreSlot[i] = r;
-            s.coreSlotPanels[i] = cat.crafters.get(r).power > 0 && (slot.generator == null || !stands(slot.generator));
-        }
-        for(int i = 0; i < bp.demands.size(); i++){
-            boolean ok = true;
-            for(Placement p : bp.demands.get(i).parts) ok &= stands(p);
-            s.demandDone[i] = ok;
-        }
-        return s;
+        return bp.survey(this, like);
     }
 
-    private int recipe(Slot slot){
-        for(int r = 0; r < slot.parts.length; r++){
-            if(slot.parts[r] == null) continue;
-            boolean ok = true;
-            for(Placement p : slot.parts[r]) ok &= stands(p);
-            if(ok) return r;
+    /** All buildings of the agent within the grid. */
+    public static Standing standing(Catalog cat, Grid g, Team team, WorldScanner.Own mine){
+        Standing s = new Standing(g);
+        for(int y = 0; y < g.h; y++){
+            for(int x = 0; x < g.w; x++){
+                Building b = Vars.world.build(x + g.offX, y + g.offY);
+                if(b == null || !mine.owns(b.tile)) continue;
+                Placement p = read(cat, g, b, team, x, y);
+                if(p != null) s.put(p);
+            }
         }
-        return -1;
+        return s;
     }
 }

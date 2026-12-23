@@ -27,7 +27,7 @@ public final class PlanDemo{
             planner.verbose = true;
             Play.ChargedBrain brain = new Play.ChargedBrain();
             Plan[] out = {null};
-            Agent agent = new Agent(Team.sharded, Inspect.around(core, radius), brain, p -> out[0] = planner.plan(p, (long)(millis * 4.0 / threads)));
+            Agent agent = new Agent(Team.sharded, Inspect.around(core, radius), brain, q -> out[0] = planner.plan(q.problem, (long)(millis * 4.0 / threads)));
             agent.horizon = horizon;
             agent.update();
             Plan p = out[0];

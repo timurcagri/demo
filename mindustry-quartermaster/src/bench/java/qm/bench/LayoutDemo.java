@@ -43,7 +43,7 @@ public final class LayoutDemo{
                 LayoutSearch ls = new LayoutSearch(g, cat, sites, prm);
                 Layout base = new Layout(g, sites);
                 long t0 = System.nanoTime();
-                Layout l = ls.run(base);
+                Layout l = ls.run(base, List.of(), List.of());
                 double sec = (System.nanoTime() - t0) / 1e9;
                 StringBuilder sb = new StringBuilder();
                 double potential = 0, got = 0;

@@ -14,6 +14,15 @@ public final class Plan{
     public double value;
     public int evaluations;
 
+    /** The same blueprint for a problem that has changed in details, such as stock or prices. */
+    Plan rebase(Problem p, double[] price){
+        Plan r = new Plan();
+        r.problem = p;
+        r.bp = bp;
+        r.price = price;
+        return r;
+    }
+
     /** A simulator set up for this plan. */
     public Economy economy(Economy.Start from){
         return new Economy(bp, from, price, Planner.SURPLUS, problem.horizon, problem.impatience / problem.horizon);

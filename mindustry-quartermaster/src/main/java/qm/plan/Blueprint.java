@@ -44,6 +44,10 @@ public final class Blueprint{
         public int line, pos;
         public Catalog.Drill[] levels;
         public double[] rates;
+        /** Drills of an earlier plan that have to go when this one is built. */
+        public int[] replaces = {};
+        /** Left over from an earlier plan: keeps working until it is replaced. */
+        public boolean ghost;
         /** Power supply per level; empty for unpowered drills. */
         public List<Placement>[] power;
 
@@ -101,6 +105,117 @@ public final class Blueprint{
         }
         treeCount = roots.size();
         rootLine = roots.stream().mapToInt(i -> i).toArray();
+    }
+
+    /** Tells what stands with its lower left corner on a tile. */
+    public interface Ground{
+        /** The building, or null when there is none or when it does not belong to the agent. */
+        Placement at(int x, int y);
+
+        /** Whether the core covers the tile. */
+        boolean core(int x, int y);
+    }
+
+    /** Whether a building, or something at least as good, stands where the placement wants it. */
+    public boolean stands(Placement want, Ground ground){
+        Placement is = ground.at(want.x, want.y);
+        //a core that has grown takes the place of the belts that led to it
+        if(is == null) return want.block.size == 1 && ground.core(want.x, want.y);
+        if(want.block instanceof Catalog.Belt b){
+            //gates of factories take the place of belts
+            if(is.block == cat.underflow) return true;
+            return is.block instanceof Catalog.Belt c && c.nominal >= b.nominal - 1e-6 && is.rotation == want.rotation;
+        }
+        if(want.block instanceof Catalog.Drill d) return is.block instanceof Catalog.Drill e && e.size == d.size && (e == d || e.tier >= d.tier);
+        if(is.block != want.block) return false;
+        return want.configKind == Placement.NO_CONFIG || is.configKind == want.configKind && is.configA == want.configA && is.configB == want.configB;
+    }
+
+    boolean stand(List<Placement> parts, Ground ground){
+        for(Placement p : parts) if(!stands(p, ground)) return false;
+        return true;
+    }
+
+    /** Reads the state of the blueprint from the ground; everything else is taken from {@code like}. */
+    public Economy.Start survey(Ground ground, Economy.Start like){
+        Economy.Start s = Economy.Start.fresh(this, like.stock, like.core);
+        s.capacity = like.capacity;
+        s.byHand = like.byHand;
+        s.otherIncome = like.otherIncome;
+        s.reserve = like.reserve;
+        boolean[] slow = new boolean[treeCount], any = new boolean[treeCount];
+        for(int l = 0; l < lineCount; l++){
+            int k = layout.lines.get(l).length();
+            //a line works from the last gap on, provided that the line it ends in works
+            if(parent[l] == -1 || s.lineBuilt[parent[l]] <= parentPos[l]){
+                while(k > 0 && stands(belt(l, k - 1, false), ground)){
+                    k--;
+                    if(fast != null && wide[l][k]){
+                        any[treeOf[l]] = true;
+                        if(!stands(belt(l, k, true), ground)) slow[treeOf[l]] = true;
+                    }
+                }
+            }
+            s.lineBuilt[l] = k;
+        }
+        for(int k = 0; k < treeCount; k++) s.treeFast[k] = any[k] && !slow[k];
+        for(int i = 0; i < drills.size(); i++){
+            Drill d = drills.get(i);
+            if(d.line != -1 && s.lineBuilt[d.line] > d.pos) continue;
+            for(int v = d.levels.length - 1; v >= 0 && s.drillLevel[i] == -1; v--) if(stands(d.placement(v), ground)) s.drillLevel[i] = v;
+        }
+        for(int i = 0; i < lineSlots.size(); i++){
+            Slot slot = lineSlots.get(i);
+            for(int r = 0; r < slot.parts.length && s.lineSlot[i] == -1; r++) if(slot.parts[r] != null && stand(slot.parts[r], ground)) s.lineSlot[i] = r;
+        }
+        for(int i = 0; i < coreSlots.size(); i++){
+            Slot slot = coreSlots.get(i);
+            if(!stand(slot.shared, ground)) continue;
+            for(int r = 0; r < slot.parts.length && s.coreSlot[i] == -1; r++) if(slot.parts[r] != null && stand(slot.parts[r], ground)) s.coreSlot[i] = r;
+            if(s.coreSlot[i] != -1 && cat.crafters.get(s.coreSlot[i]).power > 0) s.coreSlotPanels[i] = slot.generator == null || !stands(slot.generator, ground);
+        }
+        for(int i = 0; i < demands.size(); i++) s.demandDone[i] = stand(demands.get(i).parts, ground);
+        return s;
+    }
+
+    /**
+     * Lines of this blueprint for a grid that may have a different origin or a larger core.
+     *
+     * @param built the parts that have been built if true, otherwise the parts that have not
+     */
+    public List<Line> lines(Economy.Start state, Grid to, boolean built){
+        int dx = g.offX - to.offX, dy = g.offY - to.offY;
+        List<Line> out = new ArrayList<>();
+        for(int l = 0; l < lineCount; l++){
+            Line line = layout.lines.get(l);
+            int from = built ? state.lineBuilt[l] : 0, end = built ? line.length() : state.lineBuilt[l], n = 0;
+            int[] tiles = new int[line.length()];
+            boolean absorbed = false, lost = false;
+            for(int k = from; k < end; k++){
+                int x = line.tiles[k] % g.w + dx, y = line.tiles[k] / g.w + dy;
+                if(to.isCore(x, y)){
+                    absorbed = true;
+                    break;
+                }
+                if(built ? !to.in(x, y) || !to.free[to.idx(x, y)] : !to.usable(x, y)){
+                    lost = true;
+                    break;
+                }
+                tiles[n++] = to.idx(x, y);
+            }
+            if(n == 0 || lost) continue;
+            int join = end < line.length() ? line.tiles[end] : line.join;
+            if(absorbed) join = Line.CORE;
+            else if(join >= 0){
+                int x = join % g.w + dx, y = join / g.w + dy;
+                join = to.isCore(x, y) ? Line.CORE : to.idx(x, y);
+            }
+            Line c = new Line(Arrays.copyOf(tiles, n), Arrays.copyOfRange(line.dirs, from, from + n), Arrays.copyOfRange(line.roles, from, from + n), join);
+            c.only = line.only;
+            c.demand = line.demand;
+            out.add(c);
+        }
+        return out;
     }
 
     /** Tiles between a position on a line and the sink, both included. */

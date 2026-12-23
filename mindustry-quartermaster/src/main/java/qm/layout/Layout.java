@@ -38,6 +38,8 @@ public final class Layout{
     int belts;
     /** Tiles that must not touch emitters of other items: -1 everything allowed, otherwise the item. */
     final int[] pure;
+    /** Tiles where only belts may be placed, because a larger core is going to cover them. */
+    private final boolean[] beltsOnly;
 
     public Layout(Grid g, Sites sites){
         this.g = g;
@@ -54,6 +56,7 @@ public final class Layout{
         out = new double[sites.cat.itemCount()];
         pure = new int[n];
         Arrays.fill(pure, -1);
+        beltsOnly = new boolean[n];
         for(int y = 0; y < g.h; y++){
             for(int x = 0; x < g.w; x++) if(!g.usable(x, y) || g.isCore(x, y)) occ[g.idx(x, y)] = BLOCKED;
         }
@@ -76,6 +79,25 @@ public final class Layout{
         out = new double[base.out.length];
         pure = new int[n];
         Arrays.fill(pure, -1);
+        beltsOnly = base.beltsOnly;
+    }
+
+    /** Keeps drills and factories away from an area. */
+    public void beltsOnly(int x, int y, int size){
+        for(int dy = 0; dy < size; dy++) for(int dx = 0; dx < size; dx++) if(g.in(x + dx, y + dy)) beltsOnly[g.idx(x + dx, y + dy)] = true;
+    }
+
+    /** Whether something other than a belt can be placed on the tile. */
+    public boolean isBuildable(int x, int y){
+        return isFree(x, y) && !beltsOnly[g.idx(x, y)];
+    }
+
+    /** Full copy, including lines and drills. */
+    public Layout duplicate(){
+        Layout r = new Layout(this);
+        for(Line line : lines) r.addLine(line);
+        for(int[] d : drills) r.addStanding(d[0]);
+        return r;
     }
 
     public void reserve(int x, int y, int size){
@@ -188,9 +210,32 @@ public final class Layout{
     boolean siteFree(int s){
         int sx = sites.x[s], sy = sites.y[s], sz = sites.size[s];
         for(int dy = 0; dy < sz; dy++){
-            for(int dx = 0; dx < sz; dx++) if(occ[g.idx(sx + dx, sy + dy)] != FREE) return false;
+            for(int dx = 0; dx < sz; dx++){
+                int t = g.idx(sx + dx, sy + dy);
+                if(occ[t] != FREE || beltsOnly[t]) return false;
+            }
         }
         return true;
+    }
+
+    /** Puts a drill that already stands on the plan; false if it is not connected to anything. */
+    public boolean addStanding(int s){
+        for(int dy = 0; dy < sites.size[s]; dy++){
+            for(int dx = 0; dx < sites.size[s]; dx++) if(occ[g.idx(sites.x[s] + dx, sites.y[s] + dy)] != FREE) return false;
+        }
+        int node = attach(s, 1e9);
+        if(node == NONE) return false;
+        addDrill(s, node);
+        return true;
+    }
+
+    /** Line and position that a building on the site would deliver to; {-1, 0} for the core, null for nothing. */
+    public int[] outlet(int s){
+        int node = attach(s, 1e9);
+        if(node == NONE) return null;
+        if(node < 0) return new int[]{-1, 0};
+        int line = lineOf[node] - 1;
+        return new int[]{line, posOf(line, node % n)};
     }
 
     /**

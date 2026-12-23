@@ -25,7 +25,7 @@ public final class Economy{
     /** Seconds lost per step for flying and aiming. */
     private static final double STEP_OVERHEAD = 0.12;
     /** How much less the last unit that fits into the core is worth than the first one. */
-    private static final double SATIATION = 0.6;
+    public static final double SATIATION = 0.6;
     /** How many later steps may be pulled forward while the next one is not affordable. */
     private static final int BACKFILL = 10;
 
@@ -83,6 +83,8 @@ public final class Economy{
         public int variant;
         /** Core factories: supplied by panels instead of the shared generator. */
         public boolean panels;
+        /** Core upgrades: the new core. */
+        public Catalog.Core core;
         public double start, finish;
         public double[] cost;
     }
@@ -130,6 +132,8 @@ public final class Economy{
     private double[] unloaderCost, generatorCost, panelCost;
     private double unloaderTime, generatorTime, panelTime, panelPower, generatorPower;
     private boolean[] fuel;
+    /** The present core and those that can follow it. */
+    private final List<Catalog.Core> cores = new ArrayList<>();
     private double[][] upCost;
     private double[][] mineRate;
     private double[] buildSpeed;
@@ -145,7 +149,7 @@ public final class Economy{
     private final int[] level, lineBuilt;
     private final boolean[] treeFast;
     private final int[] lineSlot, coreSlot;
-    private boolean[] pairShared, pairGenerator;
+    private boolean[] pairShared, pairGenerator, slotPanels;
     private double[] pairPower;
     private final int[] factories;
     private final double[] run;
@@ -160,7 +164,8 @@ public final class Economy{
     private final double[] cost;
     private double build;
     private int object, variant;
-    private boolean ready;
+    /** Object that the next step must use, or -1 to take the first one available. */
+    private int forced = -1;
 
     public Economy(Blueprint bp, Start start, double[] price, double surplus, double horizon, double discount){
         this.bp = bp;
@@ -309,7 +314,7 @@ public final class Economy{
                 }
                 key.append('/').append(d.levels[l].id);
             }
-            by.computeIfAbsent(key.toString(), k -> new ArrayList<>()).add(i);
+            if(!d.ghost) by.computeIfAbsent(key.toString(), k -> new ArrayList<>()).add(i);
         }
         groups = by.size();
         gDrills = new int[groups][];
@@ -400,6 +405,7 @@ public final class Economy{
         pairShared = new boolean[pairs];
         pairGenerator = new boolean[pairs];
         pairPower = new double[pairs];
+        slotPanels = new boolean[bp.coreSlots.size()];
         fuel = new boolean[m];
         beltFuel = new boolean[m];
         for(Catalog.Generator g : cat.generators) if(g.burn > 0 && g.size == 1) for(int i = 0; i < m; i++) beltFuel[i] |= g.fuel[item[i]];
@@ -415,9 +421,8 @@ public final class Economy{
             generatorPower = g.power;
             for(int i = 0; i < m; i++) fuel[i] = g.fuel[item[i]];
         }
-        List<Catalog.Core> cores = new ArrayList<>();
         cores.add(start.core);
-        cores.addAll(bp.coreUpgrades);
+        for(Catalog.Core c : bp.coreUpgrades) if(c.size > start.core.size) cores.add(c);
         upCost = new double[cores.size()][];
         mineRate = new double[cores.size()][m];
         buildSpeed = new double[cores.size()];
@@ -478,7 +483,7 @@ public final class Economy{
             if(p == 0 || generatorCost != null && p <= generatorPower) list.add(new int[]{CORE_FACTORY, 0, r, count});
             if(p > 0 && panelPower > 0) list.add(new int[]{CORE_FACTORY, 1, r, count});
         }
-        if(!bp.coreUpgrades.isEmpty()) list.add(new int[]{CORE_UPGRADE, 0, 0, bp.coreUpgrades.size()});
+        if(!bp.coreUpgrades.isEmpty()) list.add(new int[]{CORE_UPGRADE, 0, 0, cores.size() - 1});
         for(int i = 0; i < bp.demands.size(); i++) list.add(new int[]{DEMAND, i, 0, 1});
 
         tokens = list.size();
@@ -534,7 +539,7 @@ public final class Economy{
                     for(int i = 0; i < m; i++) made[i] += unloaderCost[i] + (a == 1 && rPower[b] > 0 ? panelCost[i] : 0);
                 }
             }else if(type == CORE_UPGRADE){
-                made = upCost[1];
+                made = upCost.length > 1 ? upCost[1] : null;
             }else if(type == FAST_BELT){
                 made = fastCost;
             }
@@ -732,6 +737,11 @@ public final class Economy{
                     event = false;
                 }
             }
+            if(probe == null && t + h >= probeTime){
+                double[] at = new double[m];
+                for(int i = 0; i < m; i++) at[i] = Math.min(cap, s[i] + (net[i] + mine[i]) * (probeTime - t));
+                probe = unpack(at);
+            }
             //within the segment, wealth is a quadratic function of time: wealth + c1 * t + c2 * t^2
             double c1 = 0, c2 = 0, over = demandValue;
             for(int i = 0; i < m; i++){
@@ -745,11 +755,6 @@ public final class Economy{
                 c1 += price[i] * (1 - 2 * bend * a) * r;
                 c2 -= price[i] * bend * r * r;
                 s[i] = a + r * h;
-            }
-            if(probe == null && t + h >= probeTime){
-                double[] at = s.clone();
-                for(int i = 0; i < m; i++) if(at[i] < cap - 1e-9) at[i] -= (net[i] + mine[i]) * (t + h - probeTime);
-                probe = unpack(at);
             }
             //exact integrals of 1, t and t^2 under the discount
             double x = discount * h, e, m0, m1, m2;
@@ -785,6 +790,16 @@ public final class Economy{
         return price[i] * a * (1 - bend * a);
     }
 
+    /** Value of everything in a core, by the same measure that the planner optimizes. */
+    public static double worth(double[] stock, double[] price, double capacity){
+        double w = 0;
+        for(int i = 0; i < stock.length; i++){
+            double a = Math.min(stock[i], capacity);
+            w += price[i] * a * (1 - SATIATION / (2 * capacity) * a);
+        }
+        return w;
+    }
+
     private void setCapacity(double c){
         cap = c;
         bend = SATIATION / (2 * cap);
@@ -806,7 +821,8 @@ public final class Economy{
         switch(tType[token]){
             case NEW -> {
                 int d = -1;
-                for(int x : gDrills[a]) if(level[x] == -1){
+                if(forced != -1) d = level[forced] == -1 ? forced : -1;
+                else for(int x : gDrills[a]) if(level[x] == -1){
                     d = x;
                     break;
                 }
@@ -818,7 +834,8 @@ public final class Economy{
             }
             case UPGRADE -> {
                 int d = -1;
-                for(int x : gDrills[a]) if(level[x] >= 0 && level[x] < b){
+                if(forced != -1) d = level[forced] >= 0 && level[forced] < b ? forced : -1;
+                else for(int x : gDrills[a]) if(level[x] >= 0 && level[x] < b){
                     d = x;
                     break;
                 }
@@ -839,7 +856,7 @@ public final class Economy{
             case LINE_FACTORY -> {
                 object = -1;
                 for(int j = 0; j < lineSlot.length; j++){
-                    if(lineSlot[j] == -1 && slotCost[j][b] != null && bp.lineSlots.get(j).tree == a){
+                    if(lineSlot[j] == -1 && slotCost[j][b] != null && bp.lineSlots.get(j).tree == a && (forced == -1 || forced == j)){
                         object = j;
                         break;
                     }
@@ -854,7 +871,7 @@ public final class Economy{
                 double p = cat.crafters.get(b).power;
                 for(int j = 0; j < coreSlot.length; j++){
                     Slot slot = bp.coreSlots.get(j);
-                    if(coreSlot[j] != -1 || slot.parts[b] == null) continue;
+                    if(coreSlot[j] != -1 || slot.parts[b] == null || forced != -1 && forced != j) continue;
                     if(a == 0 && p > 0 && pairPower[slot.pair] + p > generatorPower + 1e-6) continue;
                     object = j;
                     break;
@@ -934,7 +951,10 @@ public final class Economy{
                 int d = object, k = dTree[d], i = dItem[d];
                 double old = level[d] < 0 ? 0 : dRate[d][level[d]], gain = dRate[d][b] - old;
                 level[d] = b;
-                if(tType[token] == NEW) lay(dLine[d], dPos[d]);
+                if(tType[token] == NEW){
+                    lay(dLine[d], dPos[d]);
+                    for(int o : bp.drills.get(d).replaces) retire(o);
+                }
                 if(k == -1){
                     inflow[i] += gain;
                 }else{
@@ -966,10 +986,24 @@ public final class Economy{
         rates();
     }
 
+    /** Takes a drill of an earlier plan out of the flows. */
+    private void retire(int d){
+        if(level[d] < 0) return;
+        double r = dRate[d][level[d]];
+        level[d] = -2;
+        if(dTree[d] == -1){
+            inflow[dItem[d]] -= r;
+        }else{
+            raw[dTree[d] * m + dItem[d]] -= r;
+            treeRates(dTree[d]);
+        }
+    }
+
     private void occupy(int j, int r, boolean panels){
         Slot slot = bp.coreSlots.get(j);
         double p = cat.crafters.get(r).power;
         coreSlot[j] = r;
+        slotPanels[j] = panels;
         factories[r]++;
         pairShared[slot.pair] = true;
         if(p > 0){
@@ -1181,6 +1215,7 @@ public final class Economy{
             st.object = object;
             st.variant = variant;
             st.panels = st.type == CORE_FACTORY && tA[token] == 1;
+            st.core = st.type == CORE_UPGRADE ? cores.get(object) : null;
             st.start = begin;
             st.cost = unpack(cost);
             record.add(st);
@@ -1262,8 +1297,9 @@ public final class Economy{
         final int[] lineBuilt = new int[lines], lineSlot = new int[Economy.this.lineSlot.length], coreSlot = new int[Economy.this.coreSlot.length], factories = new int[recipes];
         final boolean[] fast = new boolean[treeFast.length], shared = new boolean[pairShared.length], gen = new boolean[pairShared.length], demand = new boolean[demandOn.length];
         final double[] power = new double[pairShared.length];
+        final int[] level = new int[Economy.this.level.length];
         double burn, wealth, cap, bend, demandValue, panelShare;
-        int coreIndex, object, level, powered, onPanels;
+        int coreIndex, object, powered, onPanels;
         boolean any;
 
         void save(){
@@ -1292,7 +1328,7 @@ public final class Economy{
             coreIndex = Economy.this.coreIndex;
             any = anyFactory;
             object = Economy.this.object;
-            level = object >= 0 && object < Economy.this.level.length ? Economy.this.level[object] : -1;
+            System.arraycopy(Economy.this.level, 0, level, 0, level.length);
         }
 
         void restore(){
@@ -1321,7 +1357,7 @@ public final class Economy{
             Economy.this.coreIndex = coreIndex;
             anyFactory = any;
             Economy.this.object = object;
-            if(object >= 0 && object < Economy.this.level.length) Economy.this.level[object] = level;
+            System.arraycopy(level, 0, Economy.this.level, 0, level.length);
         }
     }
 
@@ -1340,6 +1376,63 @@ public final class Economy{
     /** Net income per catalog item, without hand mining. */
     public double[] income(){
         return unpack(net);
+    }
+
+    /** Situation at a later point in time. */
+    public static final class Ahead{
+        public Start state;
+        /** Number of steps that have been started by then, and the time when the last of them is finished. */
+        public int count;
+        public double time;
+    }
+
+    /**
+     * Follows a queue of concrete steps in the given order, like the agent does, until no further step would start before a
+     * point in time. Steps refer to the objects that they were planned with.
+     */
+    public Ahead ahead(List<Step> queue, int least, double until){
+        reset();
+        Ahead r = new Ahead();
+        for(Step st : queue){
+            forced = st.type == CORE_UPGRADE || st.type == FAST_BELT || st.type == DEMAND ? -1 : st.object;
+            boolean possible = prepare(st.token);
+            double w = possible ? wait(cost) : 0;
+            if(r.count >= least && (!possible || t + w >= until)) break;
+            if(possible && w < 1e6){
+                if(w > 0) advance(w);
+                execute(st.token, null);
+            }
+            r.count++;
+        }
+        forced = -1;
+        if(t < until){
+            Arrays.fill(mine, 0);
+            mineBest(1);
+            advance(until - t);
+        }
+        r.time = t;
+        r.state = capture();
+        return r;
+    }
+
+    /** The simulated situation as a state to start from. */
+    private Start capture(){
+        Start r = new Start();
+        r.stock = unpack(s);
+        r.otherIncome = start.otherIncome;
+        r.reserve = start.reserve;
+        r.core = cores.get(coreIndex);
+        r.capacity = (int)cap;
+        r.byHand = start.byHand;
+        r.drillLevel = level.clone();
+        for(int i = 0; i < level.length; i++) if(level[i] < 0) r.drillLevel[i] = -1;
+        r.lineBuilt = lineBuilt.clone();
+        r.treeFast = treeFast.clone();
+        r.lineSlot = lineSlot.clone();
+        r.coreSlot = coreSlot.clone();
+        r.coreSlotPanels = slotPanels.clone();
+        r.demandDone = demandOn.clone();
+        return r;
     }
 
     /** Net income per catalog item in a given state. */
@@ -1382,6 +1475,49 @@ public final class Economy{
     /** Items that the last simulation created out of nothing; a consistency check. */
     public double imbalance(){
         return created;
+    }
+
+    /** What a token stands for, comparable across blueprints; the first part ignores the tree. */
+    private long key(int token, boolean tree){
+        int a = tA[token], b = tB[token];
+        long k = switch(tType[token]){
+            case NEW, UPGRADE -> {
+                Blueprint.Drill d = bp.drills.get(gDrills[a][0]);
+                yield d.item * 4096L + d.levels[b].id;
+            }
+            case CORE_FACTORY -> b * 2L + a;
+            case LINE_FACTORY -> b;
+            case DEMAND -> bp.demands.get(a).demand;
+            default -> 0;
+        };
+        k = k * 8 + tType[token];
+        int at = !tree || tokenTree[token] == -1 && tType[token] != FAST_BELT ? -1 : tType[token] == FAST_BELT ? a : tokenTree[token];
+        if(at == -1) return k;
+        Line root = bp.layout.lines.get(bp.rootLine[at]);
+        int t = root.tiles[root.length() - 1];
+        return k * 1000003L + (t % bp.g.w + bp.g.offX) * 4001L + t / bp.g.w + bp.g.offY + 1;
+    }
+
+    /** Expresses a schedule for another blueprint in the tokens of this one, as far as there are counterparts. */
+    public int[] translate(Economy from, int[] seq){
+        Map<Long, List<Integer>> same = new HashMap<>(), alike = new HashMap<>();
+        for(int c = 0; c < tokens; c++){
+            same.computeIfAbsent(key(c, true), k -> new ArrayList<>()).add(c);
+            alike.computeIfAbsent(key(c, false), k -> new ArrayList<>()).add(c);
+        }
+        int[] used = new int[tokens], out = new int[seq.length];
+        int n = 0;
+        for(int c : seq){
+            int hit = -1;
+            for(int pass = 0; pass < 2 && hit == -1; pass++){
+                List<Integer> l = pass == 0 ? same.get(from.key(c, true)) : alike.get(from.key(c, false));
+                if(l != null) for(int q : l) if(hit == -1 && used[q] < tMax[q]) hit = q;
+            }
+            if(hit == -1) continue;
+            used[hit]++;
+            out[n++] = hit;
+        }
+        return Arrays.copyOf(out, n);
     }
 
     public String describe(int token){

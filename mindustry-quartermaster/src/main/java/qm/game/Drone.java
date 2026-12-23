@@ -74,6 +74,16 @@ public final class Drone extends AIController{
         }
     }
 
+    /** Controller for a new unit that continues where this one ended. */
+    Drone copy(){
+        Drone d = new Drone();
+        d.ore = ore;
+        d.building = building;
+        d.mining = mining;
+        System.arraycopy(mined, 0, d.mined, 0, mined.length);
+        return d;
+    }
+
     public Unit unit(){
         return unit;
     }

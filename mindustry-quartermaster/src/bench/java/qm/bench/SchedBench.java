@@ -24,7 +24,7 @@ public final class SchedBench{
             planner.seed = Integer.getInteger("qm.seed", 1);
             Play.ChargedBrain brain = new Play.ChargedBrain();
             Plan[] out = {null};
-            Agent agent = new Agent(Team.sharded, Inspect.around(core, radius), brain, p -> out[0] = planner.plan(p, 500));
+            Agent agent = new Agent(Team.sharded, Inspect.around(core, radius), brain, q -> out[0] = planner.plan(q.problem, 500));
             agent.horizon = horizon;
             agent.update();
             Plan p = out[0];

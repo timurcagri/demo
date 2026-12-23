@@ -50,8 +50,8 @@ public final class LayoutSearch{
     private final int[] stamp;
     private int stampId;
     private final PathFinder.Route route = new PathFinder.Route();
-    /** Lines and drills that must stay (already built). */
-    private Layout base;
+    /** Sites with drills that have already been built. */
+    private boolean[] standing = {};
 
     public Layout best;
     public double bestScore;
@@ -81,11 +81,18 @@ public final class LayoutSearch{
         for(int t = 0; t < tileCost.length; t++) tileCost[t] = 10 + (int)Math.min(100, 10 * 0.6 * tileValue[t] / prm.beltCost);
     }
 
-    /** @param base static occupancy and lines that have to be kept */
-    public Layout run(Layout base){
-        this.base = base;
+    /**
+     * @param base static occupancy and lines that have to be kept
+     * @param lines lines to start with, may be empty
+     * @param drills sites to start with
+     */
+    public Layout run(Layout base, List<Line> lines, List<Integer> drills){
+        standing = new boolean[sites.n];
+        for(int[] d : base.drills) standing[d[0]] = true;
         long end = System.currentTimeMillis() + prm.millis;
         Layout cur = copy(base, null);
+        for(Line line : lines) if(cur.fits(line)) cur.addLine(line);
+        for(int d : drills) place(cur, d);
         construct(cur, 0);
         double curScore = score(cur);
         best = cur;
@@ -117,7 +124,7 @@ public final class LayoutSearch{
     public double score(Layout l){
         double v = -prm.beltCost * l.beltCount();
         for(int i = 0; i < l.out.length; i++) v += prm.price[i] * (Math.min(l.out[i], prm.target[i]) + prm.surplus * Math.max(0, l.out[i] - prm.target[i]));
-        for(int[] d : l.drills) v -= siteCost[d[0]];
+        for(int[] d : l.drills) if(!standing[d[0]]) v -= siteCost[d[0]];
         if(prm.beside != null){
             double b = 0;
             for(double[] f : l.delivered) if(f != null) b += prm.beside.value(f);
@@ -131,7 +138,7 @@ public final class LayoutSearch{
     private double gain(Layout l, int s){
         int it = sites.item[s];
         double r = sites.rate[s], room = Math.max(0, Math.min(r, prm.target[it] - l.out[it]));
-        return prm.price[it] * (room + prm.surplus * (r - room)) - siteCost[s];
+        return prm.price[it] * (room + prm.surplus * (r - room)) - (standing[s] ? 0 : siteCost[s]);
     }
 
     //region mixtures
@@ -428,7 +435,7 @@ public final class LayoutSearch{
                 int start = lo + c - s + 1;
                 if(start > to || start + s - 1 < from) continue;
                 int side = upper ? row + 1 : row - s;
-                int id = hor ? sites.siteAt(k, start, side) : sites.siteAt(k, side, start);
+                int id = hor ? sites.at(k, start, side) : sites.at(k, side, start);
                 if(id == -1 || !l.siteFree(id)) continue;
                 double gn = gain(l, id) + sites.rate[id] * extraMax[sites.item[id]];
                 if(gn <= 0) continue;
@@ -513,7 +520,7 @@ public final class LayoutSearch{
                 for(int o = 0; o < s; o++){
                     for(int side = 0; side < 4; side++){
                         int cx = side == 0 ? x + 1 : side == 2 ? x - s : x - o, cy = side == 1 ? y + 1 : side == 3 ? y - s : y - o;
-                        int id = sites.siteAt(k, cx, cy);
+                        int id = sites.at(k, cx, cy);
                         if(id == -1 || seen[id]) continue;
                         seen[id] = true;
                         if(count == cand.length) cand = Arrays.copyOf(cand, count * 2);
@@ -564,7 +571,7 @@ public final class LayoutSearch{
         if(pass == 0) return false;
         for(int c = 0; c < conflicts; c++){
             int o = conflict[c], on = l.attach(o, prm.capacity);
-            lost += sites.rate[o] * (prm.price[sites.item[o]] + (on == Layout.NONE ? 0 : extraAt(l, l.rootOf(on), sites.item[o]))) - siteCost[o];
+            lost += sites.rate[o] * (prm.price[sites.item[o]] + (on == Layout.NONE ? 0 : extraAt(l, l.rootOf(on), sites.item[o]))) + (standing[o] ? siteCost[o] : -siteCost[o]);
         }
         if(sites.rate[s] * (prm.price[sites.item[s]] + here) - siteCost[s] <= lost + 1e-9) return false;
         int[] nodes = new int[conflicts];

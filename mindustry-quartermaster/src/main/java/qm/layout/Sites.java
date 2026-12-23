@@ -100,7 +100,14 @@ public final class Sites{
         return bi != -1;
     }
 
-    public int siteAt(int sizeIndex, int cx, int cy){
+    /** Site by lower left corner and size of the drill in tiles, or -1. */
+    public int siteAt(int cx, int cy, int tiles){
+        for(int k = 0; k < sizes.length; k++) if(sizes[k] == tiles) return at(k, cx, cy);
+        return -1;
+    }
+
+    /** Site by size index and lower left corner. */
+    int at(int sizeIndex, int cx, int cy){
         return g.in(cx, cy) ? at[sizeIndex][g.idx(cx, cy)] : -1;
     }
 }

@@ -36,6 +36,11 @@ public final class Placement{
         return new Placement(block, x, y, rotation, LINK, dx, dy);
     }
 
+    /** The same block at another position. */
+    public Placement shift(int dx, int dy){
+        return dx == 0 && dy == 0 ? this : new Placement(block, x + dx, y + dy, rotation, configKind, configA, configB);
+    }
+
     @Override
     public String toString(){
         return block.name + "@" + x + "," + y;

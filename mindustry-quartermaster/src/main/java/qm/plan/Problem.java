@@ -1,5 +1,6 @@
 package qm.plan;
 
+import qm.layout.*;
 import qm.model.*;
 
 import java.util.*;
@@ -21,8 +22,12 @@ public final class Problem{
     /** Tile per item that is kept free for mining by hand, or -1 where the unit cannot mine the item. */
     public int[] handTile;
     public List<Demand> demands = new ArrayList<>();
-    /** What the agent has built before and still stands. */
-    public List<Placement> standing = new ArrayList<>();
+    /** What the agent has built before and still stands, and the belt lines among it. */
+    public Standing standing;
+    public List<Line> lines = new ArrayList<>();
+    /** Lines and drills of the current plan that have not been built yet: a place to start the search from. */
+    public List<Line> plannedLines = new ArrayList<>();
+    public List<Placement> plannedDrills = new ArrayList<>();
     /** Seconds that the planner looks ahead. */
     public double horizon = 600;
     /** Weight of early against late results: the discount over the whole horizon. */

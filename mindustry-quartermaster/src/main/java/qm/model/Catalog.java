@@ -154,6 +154,17 @@ public final class Catalog{
         return items.length;
     }
 
+    private final Map<Integer, Block> byId = new HashMap<>();
+
+    /** Catalog entry for an engine block id, or null if the planner has no use for the block. */
+    public Block block(int id){
+        if(byId.isEmpty()){
+            for(List<? extends Block> l : List.of(drills, belts, crafters, generators, nodes, storages, cores)) for(Block b : l) byId.put(b.id, b);
+            for(Block b : new Block[]{junction, bridge, router, sorter, invertedSorter, underflow, overflow, unloader, conduit, liquidRouter, pump}) if(b != null) byId.put(b.id, b);
+        }
+        return byId.get(id);
+    }
+
     public int item(String name){
         for(Item i : items) if(i.name.equals(name)) return i.id;
         return -1;
