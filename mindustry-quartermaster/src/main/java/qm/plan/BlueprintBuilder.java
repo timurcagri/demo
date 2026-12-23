@@ -1,0 +1,292 @@
+package qm.plan;
+
+import qm.layout.*;
+import qm.model.*;
+
+import java.util.*;
+
+/** Completes a layout of belts and drills to a blueprint: upgrade levels, places for factories, larger cores. */
+public final class BlueprintBuilder{
+    private final Grid g;
+    private final Catalog cat;
+    private final Tech tech;
+    private final double[] stock;
+    /** Burning generator with the lowest cost, and panel that needs no fuel; either may be null. */
+    public final Catalog.Generator burner, panel;
+
+    /** Side of the core that is set aside for factories. */
+    public static final class Side{
+        /** Direction from the core to the side. */
+        public final int dir;
+        /** Position of the unloader along the side, counted from the lower or left end. */
+        public final int at;
+        /** How far factories may extend from the core. */
+        public final int depth;
+
+        public Side(int dir, int at, int depth){
+            this.dir = dir;
+            this.at = at;
+            this.depth = depth;
+        }
+    }
+
+    public BlueprintBuilder(Grid g, Catalog cat, Tech tech, double[] stock){
+        this.g = g;
+        this.cat = cat;
+        this.tech = tech;
+        this.stock = stock;
+        Catalog.Generator b = null, p = null;
+        for(Catalog.Generator o : cat.generators){
+            if(o.size != 1 || !tech.affordable(o, stock)) continue;
+            if(o.burn > 0 && b == null) b = o;
+            if(o.burn == 0 && p == null) p = o;
+        }
+        burner = b;
+        panel = p;
+    }
+
+    /** Tile at distance {@code out} (1 = touching) from the core and position {@code along} on one of its sides. */
+    static int[] sideTile(Grid g, int dir, int along, int out){
+        int s = g.coreSize;
+        return switch(dir){
+            case 0 -> new int[]{g.coreX + s - 1 + out, g.coreY + along};
+            case 1 -> new int[]{g.coreX + along, g.coreY + s - 1 + out};
+            case 2 -> new int[]{g.coreX - out, g.coreY + along};
+            default -> new int[]{g.coreX + along, g.coreY - out};
+        };
+    }
+
+    /** Lower left corner of a square block that covers [along, along + size) x [out, out + size) next to a core side. */
+    static int[] sideCorner(Grid g, int dir, int along, int out, int size){
+        int[] a = sideTile(g, dir, along, out), b = sideTile(g, dir, along + size - 1, out + size - 1);
+        return new int[]{Math.min(a[0], b[0]), Math.min(a[1], b[1])};
+    }
+
+    /** Whether the area for a pair of factories is available on the side. */
+    public static boolean sideUsable(Grid g, Side s){
+        for(int a = s.at - s.depth; a <= s.at + s.depth; a++){
+            for(int o = 1; o <= s.depth; o++){
+                int[] t = sideTile(g, s.dir, a, o);
+                if(!g.usable(t[0], t[1])) return false;
+            }
+        }
+        return true;
+    }
+
+    /** Keeps the area of factory sides, and the tile beyond the generator, free of belts and drills. */
+    public static void reserve(Layout l, List<Side> sides){
+        for(Side s : sides){
+            for(int a = s.at - s.depth; a <= s.at + s.depth; a++){
+                for(int o = 1; o <= s.depth; o++){
+                    int[] t = sideTile(l.g, s.dir, a, o);
+                    l.reserve(t[0], t[1], 1);
+                }
+            }
+        }
+    }
+
+    public Blueprint build(Layout l, List<Side> sides, boolean fastBelts){
+        Catalog.Belt basic = cat.belts.get(0), fast = null;
+        if(fastBelts){
+            for(Catalog.Belt b : cat.belts) if(b.capacity > basic.capacity && tech.affordable(b, stock) && fast == null) fast = b;
+        }
+        Blueprint bp = new Blueprint(l, cat, basic, fast, null);
+        addDrills(bp);
+        markWide(bp);
+        addLineSlots(bp);
+        addCoreSlots(bp, sides);
+        for(Catalog.Core c : cat.cores){
+            if(c.size > g.coreSize && tech.affordable(c, stock)) bp.coreUpgrades.add(c);
+        }
+        return bp;
+    }
+
+    private void addDrills(Blueprint bp){
+        Layout l = bp.layout;
+        int[] out = new int[2];
+        for(int i = 0; i < l.drills.size(); i++){
+            int s = l.drills.get(i)[0];
+            Blueprint.Drill d = new Blueprint.Drill();
+            d.x = l.sites.x[s];
+            d.y = l.sites.y[s];
+            d.size = l.sites.size[s];
+            d.item = l.sites.item[s];
+            int[] feeds = l.feeds(i);
+            d.line = feeds == null ? -1 : feeds[0];
+            d.pos = feeds == null ? 0 : feeds[1];
+            List<Catalog.Drill> levels = new ArrayList<>();
+            List<Double> rates = new ArrayList<>();
+            for(Catalog.Drill c : cat.drills){
+                if(c.size != d.size || !tech.affordable(c, stock) || c.power > 0 && panel == null) continue;
+                if(!Sites.dominant(g, cat, c, d.x, d.y, out) || out[0] != d.item) continue;
+                double r = c.rate(out[0], out[1]);
+                if(!rates.isEmpty() && r <= rates.get(rates.size() - 1) * 1.01) continue;
+                levels.add(c);
+                rates.add(r);
+            }
+            if(levels.isEmpty()) continue;
+            d.levels = levels.toArray(new Catalog.Drill[0]);
+            d.rates = rates.stream().mapToDouble(v -> v).toArray();
+            bp.drills.add(d);
+        }
+    }
+
+    /** Finds the belt tiles that need the faster belt when every drill has reached its final level. */
+    private void markWide(Blueprint bp){
+        double[][] flow = new double[bp.lineCount][];
+        for(int i = 0; i < bp.lineCount; i++) flow[i] = new double[bp.wide[i].length];
+        for(Blueprint.Drill d : bp.drills){
+            double r = d.rates[d.rates.length - 1];
+            for(int l = d.line, p = d.pos; l != -1; p = bp.parentPos[l], l = bp.parent[l]){
+                for(int k = p; k < flow[l].length; k++) flow[l][k] += r;
+            }
+        }
+        for(int i = 0; i < bp.lineCount; i++){
+            for(int k = 0; k < flow[i].length; k++) bp.wide[i][k] = flow[i][k] > bp.basic.capacity * 1.02;
+        }
+    }
+
+    //region factories beside belts
+
+    private void addLineSlots(Blueprint bp){
+        if(cat.underflow == null || !tech.affordable(cat.underflow, stock)) return;
+        Layout l = bp.layout;
+        Set<Long> joins = new HashSet<>();
+        for(int i = 0; i < bp.lineCount; i++) if(bp.parent[i] != -1) joins.add(((long)bp.parent[i] << 32) | bp.parentPos[i]);
+
+        for(int t = 0; t < bp.treeCount; t++){
+            int line = bp.rootLine[t];
+            Line ln = l.lines.get(line);
+            if(ln.join != Line.CORE) continue;
+            boolean[] items = new boolean[cat.itemCount()];
+            for(Blueprint.Drill d : bp.drills) if(d.line != -1 && bp.treeOf[d.line] == t) items[d.item] = true;
+            int found = 0;
+            for(int k = ln.length() - 1; k >= 1 && found < 6; k--){
+                if(l.flowAt(line, k) < l.flowAt(line, ln.length() - 1) * 0.6) break;
+                for(int side = 1; side <= 3 && found < 6; side += 2){
+                    Slot s = lineSlot(bp, line, k, side, items, joins);
+                    if(s == null) continue;
+                    s.tree = t;
+                    bp.lineSlots.add(s);
+                    for(List<Placement> parts : s.parts){
+                        if(parts != null) for(Placement p : parts) l.reserve(p.x, p.y, p.block.size);
+                    }
+                    found++;
+                }
+            }
+        }
+    }
+
+    /** Whether items pass straight over the tile, so that a gate can replace the belt. */
+    private boolean gateFits(Blueprint bp, int line, int k, Set<Long> joins){
+        Line ln = bp.layout.lines.get(line);
+        if(k < 1 || k >= ln.length()) return false;
+        return ln.roles[k] == Line.BELT && ln.roles[k - 1] == Line.BELT && ln.dirs[k] == ln.dirs[k - 1]
+            && !bp.layout.isCrossing(ln.tiles[k]) && !joins.contains(((long)line << 32) | k)
+            && (k + 1 >= ln.length() || ln.roles[k + 1] != Line.BRIDGE_IN && !bp.layout.isCrossing(ln.tiles[k + 1]));
+    }
+
+    private Slot lineSlot(Blueprint bp, int line, int k, int side, boolean[] items, Set<Long> joins){
+        if(!gateFits(bp, line, k, joins)) return null;
+        Layout l = bp.layout;
+        Line ln = l.lines.get(line);
+        int d = ln.dirs[k], sd = (d + side) & 3, tx = ln.tiles[k] % g.w, ty = ln.tiles[k] / g.w;
+        Slot slot = null;
+        for(int r = 0; r < cat.crafters.size(); r++){
+            Catalog.Crafter c = cat.crafters.get(r);
+            if(!tech.affordable(c, stock)) continue;
+            boolean fed = true, any = false;
+            for(int i = 0; i < c.in.length; i++){
+                if(c.in[i] <= 0) continue;
+                any = true;
+                if(!items[i]) fed = false;
+            }
+            if(!fed || !any) continue;
+            //the factory covers the tiles beside the gate and the following belts
+            int[] corner = beside(tx, ty, d, sd, 0, c.size);
+            if(!free(l, corner[0], corner[1], c.size) || touchesPure(l, corner[0], corner[1], c.size)) continue;
+            List<Placement> parts = new ArrayList<>();
+            parts.add(new Placement(cat.underflow, tx, ty, 0));
+            double burn = 0;
+            if(c.power > 0){
+                if(burner == null || burner.power < c.power) continue;
+                int k2 = k + c.size;
+                boolean ok = gateFits(bp, line, k2, joins);
+                for(int j = k; ok && j <= k2; j++) ok = ln.dirs[j] == d;
+                int[] gen = beside(tx, ty, d, sd, c.size, 1);
+                boolean fuel = false;
+                for(int i = 0; i < items.length; i++) fuel |= items[i] && burner.fuel[i];
+                if(!ok || !fuel || !free(l, gen[0], gen[1], 1)) continue;
+                parts.add(new Placement(cat.underflow, ln.tiles[k2] % g.w, ln.tiles[k2] / g.w, 0));
+                parts.add(new Placement(burner, gen[0], gen[1], 0));
+                burn = burner.burn;
+            }
+            parts.add(new Placement(c, corner[0], corner[1], 0));
+            if(slot == null){
+                slot = new Slot(cat.crafters.size());
+                slot.line = line;
+                slot.pos = k;
+            }
+            slot.parts[r] = parts;
+            slot.burn[r] = burn;
+        }
+        return slot;
+    }
+
+    /** Lower left corner of a block that lies beside a belt: {@code along} tiles further downstream, directly at the belt. */
+    private static int[] beside(int tx, int ty, int d, int sd, int along, int size){
+        int x1 = tx + Dir.DX[d] * along + Dir.DX[sd], y1 = ty + Dir.DY[d] * along + Dir.DY[sd];
+        int x2 = x1 + (Dir.DX[d] + Dir.DX[sd]) * (size - 1), y2 = y1 + (Dir.DY[d] + Dir.DY[sd]) * (size - 1);
+        return new int[]{Math.min(x1, x2), Math.min(y1, y2)};
+    }
+
+    private boolean free(Layout l, int x, int y, int size){
+        for(int dy = 0; dy < size; dy++) for(int dx = 0; dx < size; dx++) if(!l.isFree(x + dx, y + dy)) return false;
+        return true;
+    }
+
+    private boolean touchesPure(Layout l, int x, int y, int size){
+        for(int k = 0; k < size; k++){
+            if(l.isPure(x - 1, y + k) || l.isPure(x + size, y + k) || l.isPure(x + k, y - 1) || l.isPure(x + k, y + size)) return true;
+        }
+        return false;
+    }
+
+    //endregion
+    //region factories at the core
+
+    private void addCoreSlots(Blueprint bp, List<Side> sides){
+        if(cat.unloader == null || !tech.affordable(cat.unloader, stock)) return;
+        int pair = 0;
+        for(Side s : sides){
+            int[] u = sideTile(g, s.dir, s.at, 1), gen = sideTile(g, s.dir, s.at, 2);
+            for(int half = 0; half < 2; half++){
+                Slot slot = new Slot(cat.crafters.size());
+                slot.pair = pair;
+                slot.shared.add(new Placement(cat.unloader, u[0], u[1], 0));
+                if(burner != null){
+                    slot.generator = new Placement(burner, gen[0], gen[1], 0);
+                    slot.generatorBurn = burner.burn;
+                }
+                boolean any = false;
+                for(int r = 0; r < cat.crafters.size(); r++){
+                    Catalog.Crafter c = cat.crafters.get(r);
+                    if(c.size > s.depth || !tech.affordable(c, stock)) continue;
+                    boolean fed = true;
+                    for(int i = 0; i < c.in.length; i++) if(c.in[i] > 0 && !tech.usable[i]) fed = false;
+                    if(!fed) continue;
+                    int from = half == 0 ? s.at - c.size : s.at + 1;
+                    //the product can only be handed over where factory and core touch
+                    if(from + c.size - 1 < 0 || from > g.coreSize - 1) continue;
+                    int[] corner = sideCorner(g, s.dir, from, 1, c.size);
+                    slot.parts[r] = new ArrayList<>(List.of(new Placement(c, corner[0], corner[1], 0)));
+                    any = true;
+                }
+                if(any) bp.coreSlots.add(slot);
+            }
+            pair++;
+        }
+    }
+
+    //endregion
+}

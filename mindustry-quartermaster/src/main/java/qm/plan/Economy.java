@@ -1,0 +1,1200 @@
+package qm.plan;
+
+import qm.layout.*;
+import qm.model.*;
+
+import java.util.*;
+
+/**
+ * Fast forward model of the economy. Given a blueprint and an order in which to realize its parts, it computes when each part can
+ * be paid for and what the player owns over time.
+ *
+ * <p>The model is a fluid simulation: production, transport and consumption are constant rates between events, an event being the
+ * completion of something, a stock running empty or a stock reaching the core's capacity. The only builder is the agent's unit; it
+ * mines by hand whenever it does not build. One simulation takes a few dozen microseconds, which is what makes it possible to
+ * search over schedules instead of following rules of thumb.
+ *
+ * <p>Schedules are sequences of <em>tokens</em>. A token names a kind of step ("another copper drill on tree 2", "another silicon
+ * smelter at the core"); its k-th occurrence stands for the k-th concrete object of that kind. Tokens that cannot be realized are
+ * skipped, so every sequence is a valid schedule.
+ */
+public final class Economy{
+    public static final int NEW = 0, UPGRADE = 1, FAST_BELT = 2, LINE_FACTORY = 3, CORE_FACTORY = 4, CORE_UPGRADE = 5, DEMAND = 6;
+    /** Seconds from completion of a drill until it reaches full speed. */
+    private static final double WARMUP = 2.5;
+    /** Seconds lost per step for flying and aiming. */
+    private static final double STEP_OVERHEAD = 0.12;
+    /** How many later steps may be pulled forward while the next one is not affordable. */
+    private static final int BACKFILL = 10;
+
+    /** State from which the simulation starts. */
+    public static final class Start{
+        public double[] stock;
+        /** Items per second from buildings that are not part of the plan. */
+        public double[] otherIncome;
+        /** Stock that must not be spent. */
+        public double[] reserve;
+        public Catalog.Core core;
+        public int capacity;
+        /** Items that the unit can reach for hand mining. */
+        public boolean[] byHand;
+        /** Current level per drill of the blueprint, -1 where nothing stands. */
+        public int[] drillLevel;
+        /** Index per line from which all further tiles are built; the line's length when nothing is. */
+        public int[] lineBuilt;
+        public boolean[] treeFast;
+        /** Recipe per slot, -1 where nothing stands. */
+        public int[] lineSlot, coreSlot;
+        /** Power mode per core slot. */
+        public boolean[] coreSlotPanels;
+        public boolean[] demandDone;
+
+        public static Start fresh(Blueprint bp, double[] stock, Catalog.Core core){
+            Start s = new Start();
+            s.stock = stock.clone();
+            s.otherIncome = new double[stock.length];
+            s.reserve = new double[stock.length];
+            s.core = core;
+            s.capacity = core.capacity;
+            s.byHand = new boolean[stock.length];
+            s.drillLevel = new int[bp.drills.size()];
+            Arrays.fill(s.drillLevel, -1);
+            s.lineBuilt = new int[bp.lineCount];
+            for(int i = 0; i < bp.lineCount; i++) s.lineBuilt[i] = bp.layout.lines.get(i).length();
+            s.treeFast = new boolean[bp.treeCount];
+            s.lineSlot = new int[bp.lineSlots.size()];
+            Arrays.fill(s.lineSlot, -1);
+            s.coreSlot = new int[bp.coreSlots.size()];
+            Arrays.fill(s.coreSlot, -1);
+            s.coreSlotPanels = new boolean[bp.coreSlots.size()];
+            s.demandDone = new boolean[bp.demands.size()];
+            return s;
+        }
+    }
+
+    /** A concrete step of a simulated schedule. */
+    public static final class Step{
+        public int type, token;
+        /** Drill, tree, line slot, core slot, core index or demand line. */
+        public int object;
+        /** Drill level or recipe. */
+        public int variant;
+        /** Core factories: supplied by panels instead of the shared generator. */
+        public boolean panels;
+        public double start, finish;
+        public double[] cost;
+    }
+
+    public final Blueprint bp;
+    private final Catalog cat;
+    /** Number of items in the compressed index and mapping to catalog ids. */
+    public final int m;
+    public final int[] item;
+    private final int[] local;
+    public final double[] price;
+    public final double surplus;
+    public double horizon, discount;
+
+    //token table
+    public int tokens;
+    public int[] tType, tA, tB, tMax;
+
+    //drill groups: tree, item and possible levels are equal within a group
+    private int groups;
+    private int[][] gDrills;
+    private int[] gTree, gItem;
+    private int[] dLine, dPos, dTree, dItem;
+    private double[] dLatency;
+    private double[][] dRate, dBuild;
+    private double[][][] dCost;
+
+    //belts
+    private final int lines;
+    private int[] len, par, parPos;
+    /** Cumulative cost and build time of tiles, for entry level belts and for the final belts. */
+    private double[][] preCost, preCostFast, preTime, preTimeFast;
+    private int[][] preWide;
+    private double[] fastCost;
+    private double fastTime;
+
+    //factories
+    private final int recipes;
+    private double[][] rIn, rOut;
+    private double[][][] slotCost;
+    private double[][] slotTime;
+    private double[][] slotShare;
+    private double[][] coreCost;
+    private double[] coreTime;
+    private double[] unloaderCost, generatorCost, panelCost;
+    private double unloaderTime, generatorTime, panelTime, panelPower, generatorPower;
+    private boolean[] fuel;
+    private double[][] upCost;
+    private double[][] mineRate;
+    private double[] buildSpeed;
+    private int[] coreCap;
+    private double[][] demandCost;
+    private double[] demandTime;
+
+    private final Start start;
+
+    //simulation state
+    private final double[] s, net, mine, inflow, reserve;
+    private double[] raw, treeOut;
+    private final int[] level, lineBuilt;
+    private final boolean[] treeFast;
+    private final int[] lineSlot, coreSlot;
+    private boolean[] pairShared, pairGenerator;
+    private double[] pairPower;
+    private final int[] factories;
+    private final double[] run;
+    private double burn;
+    private int coreIndex;
+    private double cap;
+    private final boolean[] demandOn;
+    private double t, wealth, integral, credit;
+    private boolean anyFactory;
+
+    //scratch for the step being prepared
+    private final double[] cost;
+    private double build;
+    private int object, variant;
+    private boolean ready;
+
+    public Economy(Blueprint bp, Start start, double[] price, double surplus, double horizon, double discount){
+        this.bp = bp;
+        this.cat = bp.cat;
+        this.start = start;
+        this.surplus = surplus;
+        this.horizon = horizon;
+        this.discount = discount;
+
+        //compress the item index to what the plan can touch
+        int n = cat.itemCount();
+        boolean[] used = new boolean[n];
+        for(int i = 0; i < n; i++) used[i] = start.stock[i] > 0 || start.otherIncome[i] != 0 || start.byHand[i];
+        for(Catalog.Block b : List.of(bp.basic, bp.fast == null ? bp.basic : bp.fast, cat.junction, cat.bridge == null ? bp.basic : cat.bridge)) mark(used, b.cost);
+        for(Blueprint.Drill d : bp.drills){
+            used[d.item] = true;
+            for(Catalog.Drill l : d.levels) mark(used, l.cost);
+        }
+        for(Catalog.Crafter c : cat.crafters){
+            mark(used, c.cost);
+            mark(used, c.in);
+            mark(used, c.out);
+        }
+        for(Catalog.Generator g : cat.generators) if(g.size == 1) mark(used, g.cost);
+        if(cat.unloader != null) mark(used, cat.unloader.cost);
+        for(Catalog.Core c : bp.coreUpgrades) mark(used, c.cost);
+        int c = 0;
+        local = new int[n];
+        for(int i = 0; i < n; i++) local[i] = used[i] ? c++ : -1;
+        m = c;
+        item = new int[m];
+        for(int i = 0; i < n; i++) if(used[i]) item[local[i]] = i;
+        this.price = pack(price);
+
+        lines = bp.lineCount;
+        recipes = cat.crafters.size();
+        s = new double[m];
+        net = new double[m];
+        mine = new double[m];
+        inflow = new double[m];
+        cost = new double[m];
+        reserve = pack(start.reserve);
+        level = new int[bp.drills.size()];
+        lineBuilt = new int[lines];
+        treeFast = new boolean[bp.treeCount];
+        lineSlot = new int[bp.lineSlots.size()];
+        coreSlot = new int[bp.coreSlots.size()];
+        factories = new int[recipes];
+        run = new double[recipes];
+        demandOn = new boolean[bp.demands.size()];
+        raw = new double[bp.treeCount * m];
+        treeOut = new double[bp.treeCount * m];
+
+        compileBelts();
+        compileDrills();
+        compileFactories();
+        compileTokens();
+    }
+
+    private static void mark(boolean[] used, double[] v){
+        for(int i = 0; i < v.length; i++) if(v[i] != 0) used[i] = true;
+    }
+
+    private double[] pack(double[] v){
+        double[] r = new double[m];
+        for(int i = 0; i < m; i++) r[i] = v[item[i]];
+        return r;
+    }
+
+    public double[] unpack(double[] v){
+        double[] r = cat.zero();
+        for(int i = 0; i < m; i++) r[item[i]] = v[i];
+        return r;
+    }
+
+    //region compilation
+
+    private void compileBelts(){
+        len = new int[lines];
+        par = bp.parent;
+        parPos = bp.parentPos;
+        preCost = new double[lines][];
+        preCostFast = new double[lines][];
+        preTime = new double[lines][];
+        preTimeFast = new double[lines][];
+        preWide = new int[lines][];
+        for(int l = 0; l < lines; l++){
+            int k = len[l] = bp.layout.lines.get(l).length();
+            preCost[l] = new double[(k + 1) * m];
+            preCostFast[l] = new double[(k + 1) * m];
+            preTime[l] = new double[k + 1];
+            preTimeFast[l] = new double[k + 1];
+            preWide[l] = new int[k + 1];
+            for(int p = 0; p < k; p++){
+                Catalog.Block a = bp.belt(l, p, false).block, b = bp.belt(l, p, true).block;
+                for(int i = 0; i < m; i++){
+                    preCost[l][(p + 1) * m + i] = preCost[l][p * m + i] + a.cost[item[i]];
+                    preCostFast[l][(p + 1) * m + i] = preCostFast[l][p * m + i] + b.cost[item[i]];
+                }
+                preTime[l][p + 1] = preTime[l][p] + a.buildSeconds;
+                preTimeFast[l][p + 1] = preTimeFast[l][p] + b.buildSeconds;
+                preWide[l][p + 1] = preWide[l][p] + (bp.wide[l][p] && b == bp.fast ? 1 : 0);
+            }
+        }
+        fastCost = bp.fast == null ? new double[m] : pack(bp.fast.cost);
+        fastTime = bp.fast == null ? 0 : bp.fast.buildSeconds;
+    }
+
+    private void compileDrills(){
+        int n = bp.drills.size();
+        dLine = new int[n];
+        dPos = new int[n];
+        dTree = new int[n];
+        dItem = new int[n];
+        dLatency = new double[n];
+        dRate = new double[n][];
+        dBuild = new double[n][];
+        dCost = new double[n][][];
+        panelPower = 0;
+        Catalog.Generator panel = null;
+        for(Catalog.Generator g : cat.generators) if(g.burn == 0 && g.size == 1) panel = g;
+        if(panel != null){
+            panelCost = pack(panel.cost);
+            panelPower = panel.power;
+            panelTime = panel.buildSeconds;
+        }
+        Map<String, List<Integer>> by = new LinkedHashMap<>();
+        for(int i = 0; i < n; i++){
+            Blueprint.Drill d = bp.drills.get(i);
+            dLine[i] = d.line;
+            dPos[i] = d.pos;
+            dTree[i] = d.line == -1 ? -1 : bp.treeOf[d.line];
+            dItem[i] = local[d.item];
+            dRate[i] = d.rates;
+            dLatency[i] = (d.line == -1 ? 0 : bp.distance(d.line, d.pos) / bp.basic.tilesPerSecond) + WARMUP;
+            dBuild[i] = new double[d.levels.length];
+            dCost[i] = new double[d.levels.length][];
+            StringBuilder key = new StringBuilder().append(dTree[i]).append('/').append(d.item);
+            for(int l = 0; l < d.levels.length; l++){
+                dBuild[i][l] = d.levels[l].buildSeconds;
+                dCost[i][l] = pack(d.levels[l].cost);
+                if(d.levels[l].power > 0 && panel != null){
+                    int k = panels(d.levels[l].power);
+                    for(int q = 0; q < m; q++) dCost[i][l][q] += k * panelCost[q];
+                    dBuild[i][l] += k * panelTime;
+                }
+                key.append('/').append(d.levels[l].id);
+            }
+            by.computeIfAbsent(key.toString(), k -> new ArrayList<>()).add(i);
+        }
+        groups = by.size();
+        gDrills = new int[groups][];
+        gTree = new int[groups];
+        gItem = new int[groups];
+        int g = 0;
+        for(List<Integer> list : by.values()){
+            gDrills[g] = order(list);
+            gTree[g] = dTree[list.get(0)];
+            gItem[g] = dItem[list.get(0)];
+            g++;
+        }
+    }
+
+    /** Number of panels that supply the given power. */
+    public int panels(double power){
+        return panelPower <= 0 ? 0 : (int)Math.ceil(power / panelPower - 1e-6);
+    }
+
+    /** Orders drills of a group by what each costs per unit of output, counting the belts that are still missing. */
+    private int[] order(List<Integer> list){
+        int[] built = new int[lines];
+        for(int l = 0; l < lines; l++) built[l] = start.lineBuilt[l];
+        List<Integer> rest = new ArrayList<>(list);
+        int[] out = new int[list.size()];
+        for(int k = 0; k < out.length; k++){
+            int best = -1;
+            double bestKey = 0;
+            for(int d : rest){
+                double c = Prices.worth(dCost[d][0], price);
+                for(int l = dLine[d], p = dPos[d]; l != -1; p = parPos[l], l = par[l]) c += Math.max(0, built[l] - p);
+                double key = (c + (start.drillLevel[d] >= 0 ? -1e6 : 0)) / dRate[d][dRate[d].length - 1];
+                if(best == -1 || key < bestKey){
+                    best = d;
+                    bestKey = key;
+                }
+            }
+            out[k] = best;
+            rest.remove((Integer)best);
+            for(int l = dLine[best], p = dPos[best]; l != -1; p = parPos[l], l = par[l]) built[l] = Math.min(built[l], p);
+        }
+        return out;
+    }
+
+    private void compileFactories(){
+        rIn = new double[recipes][];
+        rOut = new double[recipes][];
+        coreCost = new double[recipes][];
+        coreTime = new double[recipes];
+        for(int r = 0; r < recipes; r++){
+            Catalog.Crafter c = cat.crafters.get(r);
+            rIn[r] = pack(c.in);
+            rOut[r] = pack(c.out);
+            coreCost[r] = pack(c.cost);
+            coreTime[r] = c.buildSeconds;
+        }
+        int ls = bp.lineSlots.size();
+        slotCost = new double[ls][recipes][];
+        slotTime = new double[ls][recipes];
+        slotShare = new double[ls][];
+        for(int i = 0; i < ls; i++){
+            Slot slot = bp.lineSlots.get(i);
+            for(int r = 0; r < recipes; r++){
+                if(slot.parts[r] == null) continue;
+                slotCost[i][r] = pack(Slot.cost(cat, slot.parts[r]));
+                slotTime[i][r] = Slot.seconds(slot.parts[r]);
+            }
+            //share of each item that passes the gate, the rest joins further downstream
+            double[] all = new double[m], up = new double[m];
+            for(int d = 0; d < dLine.length; d++){
+                if(dTree[d] != slot.tree) continue;
+                double rate = dRate[d][dRate[d].length - 1];
+                all[dItem[d]] += rate;
+                int p = dPos[d], l = dLine[d];
+                while(par[l] != -1){
+                    p = parPos[l];
+                    l = par[l];
+                }
+                if(p <= slot.pos) up[dItem[d]] += rate;
+            }
+            slotShare[i] = new double[m];
+            for(int q = 0; q < m; q++) slotShare[i][q] = all[q] > 0 ? up[q] / all[q] : 1;
+        }
+        int pairs = 0;
+        for(Slot slot : bp.coreSlots) pairs = Math.max(pairs, slot.pair + 1);
+        pairShared = new boolean[pairs];
+        pairGenerator = new boolean[pairs];
+        pairPower = new double[pairs];
+        fuel = new boolean[m];
+        if(cat.unloader != null){
+            unloaderCost = pack(cat.unloader.cost);
+            unloaderTime = cat.unloader.buildSeconds;
+        }
+        for(Slot slot : bp.coreSlots){
+            if(slot.generator == null) continue;
+            Catalog.Generator g = (Catalog.Generator)slot.generator.block;
+            generatorCost = pack(g.cost);
+            generatorTime = g.buildSeconds;
+            generatorPower = g.power;
+            for(int i = 0; i < m; i++) fuel[i] = g.fuel[item[i]];
+        }
+        List<Catalog.Core> cores = new ArrayList<>();
+        cores.add(start.core);
+        cores.addAll(bp.coreUpgrades);
+        upCost = new double[cores.size()][];
+        mineRate = new double[cores.size()][m];
+        buildSpeed = new double[cores.size()];
+        coreCap = new int[cores.size()];
+        for(int i = 0; i < cores.size(); i++){
+            Catalog.Core c = cores.get(i);
+            upCost[i] = pack(c.cost);
+            buildSpeed[i] = c.unit.buildSpeed;
+            coreCap[i] = i == 0 ? start.capacity : c.capacity + Math.max(0, start.capacity - start.core.capacity);
+            for(int q = 0; q < m; q++){
+                double r = c.unit.mineRate[item[q]];
+                mineRate[i][q] = start.byHand[item[q]] && !Double.isNaN(r) ? r * 0.92 : 0;
+            }
+        }
+        demandCost = new double[bp.demands.size()][];
+        demandTime = new double[bp.demands.size()];
+        for(int i = 0; i < bp.demands.size(); i++){
+            demandCost[i] = pack(Slot.cost(cat, bp.demands.get(i).parts));
+            demandTime[i] = Slot.seconds(bp.demands.get(i).parts);
+        }
+    }
+
+    private void compileTokens(){
+        List<int[]> list = new ArrayList<>();
+        for(int g = 0; g < groups; g++){
+            int levels = dRate[gDrills[g][0]].length;
+            for(int l = 0; l < levels; l++){
+                list.add(new int[]{NEW, g, l, gDrills[g].length});
+                if(l > 0) list.add(new int[]{UPGRADE, g, l, gDrills[g].length});
+            }
+        }
+        if(bp.fast != null){
+            for(int k = 0; k < bp.treeCount; k++){
+                boolean any = false;
+                for(int l = 0; l < lines; l++) any |= bp.treeOf[l] == k && preWide[l][len[l]] > 0;
+                if(any) list.add(new int[]{FAST_BELT, k, 0, 1});
+            }
+        }
+        for(int k = 0; k < bp.treeCount; k++){
+            for(int r = 0; r < recipes; r++){
+                int count = 0;
+                for(Slot slot : bp.lineSlots) if(slot.tree == k && slot.parts[r] != null) count++;
+                if(count > 0) list.add(new int[]{LINE_FACTORY, k, r, count});
+            }
+        }
+        for(int r = 0; r < recipes; r++){
+            int count = 0;
+            for(Slot slot : bp.coreSlots) if(slot.parts[r] != null) count++;
+            if(count == 0) continue;
+            double p = cat.crafters.get(r).power;
+            if(p == 0 || generatorCost != null && p <= generatorPower) list.add(new int[]{CORE_FACTORY, 0, r, count});
+            if(p > 0 && panelPower > 0) list.add(new int[]{CORE_FACTORY, 1, r, count});
+        }
+        if(!bp.coreUpgrades.isEmpty()) list.add(new int[]{CORE_UPGRADE, 0, 0, bp.coreUpgrades.size()});
+        for(int i = 0; i < bp.demands.size(); i++) list.add(new int[]{DEMAND, i, 0, 1});
+
+        tokens = list.size();
+        tType = new int[tokens];
+        tA = new int[tokens];
+        tB = new int[tokens];
+        tMax = new int[tokens];
+        for(int i = 0; i < tokens; i++){
+            tType[i] = list.get(i)[0];
+            tA[i] = list.get(i)[1];
+            tB[i] = list.get(i)[2];
+            tMax[i] = list.get(i)[3];
+        }
+    }
+
+    //endregion
+    //region simulation
+
+    private void reset(){
+        t = 0;
+        integral = credit = wealth = 0;
+        burn = 0;
+        anyFactory = false;
+        coreIndex = 0;
+        cap = coreCap[0];
+        for(int i = 0; i < m; i++){
+            s[i] = start.stock[item[i]];
+            wealth += price[i] * Math.min(s[i], cap);
+            inflow[i] = start.otherIncome[item[i]];
+        }
+        System.arraycopy(start.drillLevel, 0, level, 0, level.length);
+        System.arraycopy(start.lineBuilt, 0, lineBuilt, 0, lines);
+        System.arraycopy(start.treeFast, 0, treeFast, 0, treeFast.length);
+        Arrays.fill(raw, 0);
+        Arrays.fill(treeOut, 0);
+        Arrays.fill(factories, 0);
+        Arrays.fill(lineSlot, -1);
+        Arrays.fill(coreSlot, -1);
+        Arrays.fill(pairShared, false);
+        Arrays.fill(pairGenerator, false);
+        Arrays.fill(pairPower, 0);
+        Arrays.fill(demandOn, false);
+        for(int d = 0; d < level.length; d++){
+            if(level[d] < 0) continue;
+            if(dTree[d] == -1) inflow[dItem[d]] += dRate[d][level[d]];
+            else raw[dTree[d] * m + dItem[d]] += dRate[d][level[d]];
+        }
+        System.arraycopy(start.lineSlot, 0, lineSlot, 0, lineSlot.length);
+        for(int k = 0; k < bp.treeCount; k++) treeRates(k);
+        for(int i = 0; i < coreSlot.length; i++) if(start.coreSlot[i] != -1) occupy(i, start.coreSlot[i], start.coreSlotPanels[i]);
+        for(int i = 0; i < demandOn.length; i++) if(start.demandDone[i]) startDemand(i);
+        rates();
+    }
+
+    /** Recomputes what a tree delivers: belt capacity first, then the factories beside it. */
+    private void treeRates(int k){
+        int o = k * m;
+        double total = 0;
+        for(int i = 0; i < m; i++){
+            inflow[i] -= treeOut[o + i];
+            total += raw[o + i];
+        }
+        double c = treeFast[k] ? bp.fast.capacity : bp.basic.capacity;
+        double f = total > c ? c / total : 1;
+        for(int i = 0; i < m; i++) treeOut[o + i] = raw[o + i] * f;
+        for(int j = 0; j < lineSlot.length; j++){
+            int r = lineSlot[j];
+            if(r == -1 || bp.lineSlots.get(j).tree != k) continue;
+            double b = bp.lineSlots.get(j).burn[r], x = 1;
+            int fi = -1;
+            if(b > 0){
+                for(int i = 0; i < m; i++) if(fuel(i) && (fi == -1 || treeOut[o + i] > treeOut[o + fi])) fi = i;
+                double got = fi == -1 ? 0 : Math.min(b, treeOut[o + fi] * slotShare[j][fi]);
+                if(fi != -1) treeOut[o + fi] -= got;
+                x = got / b;
+            }
+            for(int i = 0; i < m; i++) if(rIn[r][i] > 0) x = Math.min(x, treeOut[o + i] * slotShare[j][i] / rIn[r][i]);
+            for(int i = 0; i < m; i++) treeOut[o + i] += x * (rOut[r][i] - rIn[r][i]);
+        }
+        for(int i = 0; i < m; i++) inflow[i] += treeOut[o + i];
+    }
+
+    private boolean fuel(int i){
+        for(Catalog.Generator g : cat.generators) if(g.burn > 0 && g.size == 1 && g.fuel[item[i]]) return true;
+        return false;
+    }
+
+    /** Net change per second of every stock, given which inputs have run out. */
+    private void rates(){
+        System.arraycopy(inflow, 0, net, 0, m);
+        if(!anyFactory) return;
+        Arrays.fill(run, 1);
+        double fire = 1;
+        int fi = -1;
+        if(burn > 0){
+            for(int i = 0; i < m; i++) if(fuel[i] && (fi == -1 || s[i] > s[fi] || s[i] == s[fi] && inflow[i] > inflow[fi])) fi = i;
+        }
+        double[] dem = demandRun;
+        Arrays.fill(dem, 1);
+        for(int pass = 0; pass < 3; pass++){
+            boolean limited = false;
+            for(int i = 0; i < m; i++){
+                if(s[i] > 1e-6) continue;
+                double need = i == fi ? burn * fire : 0, have = inflow[i];
+                for(int r = 0; r < recipes; r++){
+                    if(factories[r] == 0) continue;
+                    need += factories[r] * run[r] * rIn[r][i];
+                    have += factories[r] * run[r] * rOut[r][i];
+                }
+                for(int j = 0; j < demandOn.length; j++) if(demandOn[j] && demandItem(j) == i) need += bp.demands.get(j).rate * dem[j];
+                if(need <= have + 1e-9) continue;
+                double f = Math.max(0, have) / need;
+                limited = true;
+                for(int r = 0; r < recipes; r++) if(rIn[r][i] > 0) run[r] *= f;
+                if(i == fi) fire *= f;
+                for(int j = 0; j < demandOn.length; j++) if(demandOn[j] && demandItem(j) == i) dem[j] *= f;
+            }
+            if(!limited) break;
+        }
+        for(int r = 0; r < recipes; r++){
+            if(factories[r] == 0) continue;
+            double x = factories[r] * run[r];
+            if(cat.crafters.get(r).power > 0 && burn > 0) x *= Math.min(1, fire + panelShare);
+            for(int i = 0; i < m; i++) net[i] += x * (rOut[r][i] - rIn[r][i]);
+        }
+        if(fi != -1) net[fi] -= burn * fire;
+        demandValue = 0;
+        for(int j = 0; j < demandOn.length; j++){
+            if(!demandOn[j]) continue;
+            Blueprint.DemandLine d = bp.demands.get(j);
+            double got = d.line == -1 ? d.rate * dem[j] : Math.min(d.rate, d.drillRate);
+            if(d.line == -1) net[demandItem(j)] -= got;
+            demandValue += got * d.worth;
+        }
+    }
+
+    private final double[] demandRun = new double[64];
+    private double demandValue;
+    /** Fraction of powered core factories that run on panels. */
+    private double panelShare;
+
+    private int demandItem(int j){
+        return local[bp.demands.get(j).item];
+    }
+
+    /** Lets time pass at the current rates. {@link #mine} holds what the unit mines meanwhile. */
+    private void advance(double dt){
+        for(int guard = 0; dt > 1e-9 && guard < 64; guard++){
+            double h = dt;
+            boolean event = false;
+            if(anyFactory){
+                for(int i = 0; i < m; i++){
+                    double r = net[i] + mine[i];
+                    if(r < -1e-9 && s[i] > 1e-6 && s[i] < -r * h){
+                        h = s[i] / -r;
+                        event = true;
+                    }
+                }
+            }
+            double before = wealth, mid = Math.exp(-discount * (t + h / 2));
+            for(int i = 0; i < m; i++){
+                double r = net[i] + mine[i];
+                if(r == 0) continue;
+                double a = s[i], b = a + r * h;
+                if(b > cap){
+                    credit += surplusPrice(i) * (b - Math.max(cap, a)) * mid;
+                    b = Math.max(cap, Math.min(a, b));
+                }else if(b < 0 && r < 0){
+                    b = Math.min(a, 0);
+                }
+                s[i] = b;
+                wealth += price[i] * (Math.min(b, cap) - Math.min(a, cap));
+            }
+            integral += (before + wealth) / 2 * h * mid;
+            credit += demandValue * h * mid;
+            t += h;
+            dt -= h;
+            if(event) rates();
+        }
+    }
+
+    /** Value of an item that arrives when the core is full: income the player could use, but intermediates are simply lost. */
+    private double surplusPrice(int i){
+        return cat.items[item[i]].buildable ? price[i] * surplus : 0;
+    }
+
+    /** Fills {@link #cost}, {@link #build}, {@link #object} and {@link #variant} for the next object of a token. */
+    private boolean prepare(int token){
+        Arrays.fill(cost, 0);
+        build = 0;
+        int a = tA[token], b = tB[token];
+        variant = b;
+        switch(tType[token]){
+            case NEW -> {
+                int d = -1;
+                for(int x : gDrills[a]) if(level[x] == -1){
+                    d = x;
+                    break;
+                }
+                if(d == -1) return false;
+                object = d;
+                add(dCost[d][b]);
+                build = dBuild[d][b];
+                belts(dLine[d], dPos[d]);
+            }
+            case UPGRADE -> {
+                int d = -1;
+                for(int x : gDrills[a]) if(level[x] >= 0 && level[x] < b){
+                    d = x;
+                    break;
+                }
+                if(d == -1) return false;
+                object = d;
+                add(dCost[d][b]);
+                build = dBuild[d][b];
+            }
+            case FAST_BELT -> {
+                if(treeFast[a]) return false;
+                int count = 0;
+                for(int l = 0; l < lines; l++) if(bp.treeOf[l] == a) count += preWide[l][len[l]] - preWide[l][Math.min(len[l], lineBuilt[l])];
+                if(count == 0) return false;
+                object = a;
+                for(int i = 0; i < m; i++) cost[i] = fastCost[i] * count;
+                build = fastTime * count;
+            }
+            case LINE_FACTORY -> {
+                object = -1;
+                for(int j = 0; j < lineSlot.length; j++){
+                    if(lineSlot[j] == -1 && slotCost[j][b] != null && bp.lineSlots.get(j).tree == a){
+                        object = j;
+                        break;
+                    }
+                }
+                if(object == -1) return false;
+                add(slotCost[object][b]);
+                build = slotTime[object][b];
+                belts(bp.lineSlots.get(object).line, bp.lineSlots.get(object).pos);
+            }
+            case CORE_FACTORY -> {
+                object = -1;
+                double p = cat.crafters.get(b).power;
+                for(int j = 0; j < coreSlot.length; j++){
+                    Slot slot = bp.coreSlots.get(j);
+                    if(coreSlot[j] != -1 || slot.parts[b] == null) continue;
+                    if(a == 0 && p > 0 && pairPower[slot.pair] + p > generatorPower + 1e-6) continue;
+                    object = j;
+                    break;
+                }
+                if(object == -1) return false;
+                int pair = bp.coreSlots.get(object).pair;
+                add(coreCost[b]);
+                build = coreTime[b];
+                if(!pairShared[pair]){
+                    add(unloaderCost);
+                    build += unloaderTime;
+                }
+                if(p > 0 && a == 0 && !pairGenerator[pair]){
+                    add(generatorCost);
+                    build += generatorTime;
+                }
+                if(p > 0 && a == 1){
+                    int k = panels(p);
+                    for(int i = 0; i < m; i++) cost[i] += k * panelCost[i];
+                    build += k * panelTime;
+                }
+            }
+            case CORE_UPGRADE -> {
+                if(coreIndex + 1 >= upCost.length) return false;
+                object = coreIndex + 1;
+                add(upCost[object]);
+                build = 0.1;
+            }
+            case DEMAND -> {
+                if(demandOn[a]) return false;
+                object = a;
+                add(demandCost[a]);
+                build = demandTime[a];
+                if(bp.demands.get(a).line != -1) belts(bp.demands.get(a).line, 0);
+            }
+            default -> {
+                return false;
+            }
+        }
+        for(int i = 0; i < m; i++) if(cost[i] > cap) return false;
+        build = build / buildSpeed[coreIndex] + STEP_OVERHEAD;
+        return true;
+    }
+
+    private void add(double[] c){
+        for(int i = 0; i < m; i++) cost[i] += c[i];
+    }
+
+    /** Adds the belts that are missing between a tile and the core. */
+    private void belts(int l, int p){
+        while(l != -1){
+            int b = lineBuilt[l];
+            if(p < b){
+                boolean f = treeFast[bp.treeOf[l]];
+                double[] pc = f ? preCostFast[l] : preCost[l], pt = f ? preTimeFast[l] : preTime[l];
+                for(int i = 0; i < m; i++) cost[i] += pc[b * m + i] - pc[p * m + i];
+                build += pt[b] - pt[p];
+            }
+            p = parPos[l];
+            l = par[l];
+        }
+    }
+
+    private void lay(int l, int p){
+        while(l != -1){
+            lineBuilt[l] = Math.min(lineBuilt[l], p);
+            p = parPos[l];
+            l = par[l];
+        }
+    }
+
+    /** Puts the prepared step into effect. */
+    private void apply(int token){
+        int a = tA[token], b = tB[token];
+        switch(tType[token]){
+            case NEW, UPGRADE -> {
+                int d = object, k = dTree[d], i = dItem[d];
+                double old = level[d] < 0 ? 0 : dRate[d][level[d]], gain = dRate[d][b] - old;
+                level[d] = b;
+                if(tType[token] == NEW) lay(dLine[d], dPos[d]);
+                if(k == -1){
+                    inflow[i] += gain;
+                }else{
+                    raw[k * m + i] += gain;
+                    treeRates(k);
+                }
+                //items are on their way for a while
+                double debt = gain * (tType[token] == NEW ? dLatency[d] : WARMUP);
+                s[i] -= debt;
+                wealth -= price[i] * debt;
+            }
+            case FAST_BELT -> {
+                treeFast[a] = true;
+                treeRates(a);
+            }
+            case LINE_FACTORY -> {
+                lineSlot[object] = b;
+                lay(bp.lineSlots.get(object).line, bp.lineSlots.get(object).pos);
+                treeRates(a);
+            }
+            case CORE_FACTORY -> occupy(object, b, a == 1);
+            case CORE_UPGRADE -> {
+                coreIndex = object;
+                double old = cap;
+                cap = coreCap[object];
+                for(int i = 0; i < m; i++) if(s[i] > old) wealth += price[i] * (Math.min(s[i], cap) - old);
+            }
+            case DEMAND -> startDemand(a);
+        }
+        rates();
+    }
+
+    private void occupy(int j, int r, boolean panels){
+        Slot slot = bp.coreSlots.get(j);
+        double p = cat.crafters.get(r).power;
+        coreSlot[j] = r;
+        factories[r]++;
+        pairShared[slot.pair] = true;
+        if(p > 0 && !panels){
+            pairPower[slot.pair] += p;
+            if(!pairGenerator[slot.pair]){
+                pairGenerator[slot.pair] = true;
+                burn += slot.generatorBurn;
+            }
+        }
+        anyFactory = true;
+    }
+
+    private void startDemand(int j){
+        demandOn[j] = true;
+        Blueprint.DemandLine d = bp.demands.get(j);
+        if(d.line != -1) lay(d.line, 0);
+        anyFactory = true;
+    }
+
+    /** Seconds until the prepared step can be paid for, infinite if never. Leaves the matching hand mining plan in {@link #mine}. */
+    private double wait(double[] c){
+        double[] hand = mineRate[coreIndex];
+        double fixed = 0;
+        int open = 0;
+        for(int i = 0; i < m; i++){
+            mine[i] = 0;
+            deficit[i] = c[i] <= 0 ? 0 : c[i] + reserve[i] - s[i];
+            if(deficit[i] <= 1e-9){
+                deficit[i] = 0;
+                continue;
+            }
+            if(hand[i] > 0) open++;
+            else if(net[i] <= 1e-9) return Double.POSITIVE_INFINITY;
+            else fixed = Math.max(fixed, deficit[i] / net[i]);
+        }
+        if(open == 0) return fixed;
+        //mining is shared among the missing items so that they are complete at the same time
+        double w = fixed;
+        boolean[] on = active;
+        for(int i = 0; i < m; i++) on[i] = deficit[i] > 0 && hand[i] > 0;
+        for(int iter = 0; iter < 6; iter++){
+            double work = 0, help = 0;
+            for(int i = 0; i < m; i++){
+                if(!on[i]) continue;
+                work += deficit[i] / hand[i];
+                help += net[i] / hand[i];
+            }
+            if(1 + help <= 1e-9) return Double.POSITIVE_INFINITY;
+            double x = Math.max(fixed, work / (1 + help));
+            boolean dropped = false;
+            for(int i = 0; i < m; i++){
+                if(on[i] && deficit[i] - net[i] * x <= 0){
+                    on[i] = false;
+                    dropped = true;
+                    fixed = Math.max(fixed, deficit[i] / net[i]);
+                }
+            }
+            w = x;
+            if(!dropped) break;
+            w = fixed;
+        }
+        w = Math.max(w, fixed);
+        if(w > 0){
+            double used = 0;
+            for(int i = 0; i < m; i++){
+                if(!on[i]) continue;
+                double share = Math.max(0, (deficit[i] - net[i] * w) / hand[i] / w);
+                share = Math.min(share, 1 - used);
+                used += share;
+                mine[i] = share * hand[i];
+            }
+            if(used < 0.999) mineBest(1 - used);
+        }
+        return w;
+    }
+
+    private final double[] deficit = new double[64];
+    private final boolean[] active = new boolean[64];
+
+    /** Spends a share of the unit's time on the item that is worth most and still fits into the core. */
+    private void mineBest(double share){
+        double[] hand = mineRate[coreIndex];
+        int best = -1;
+        for(int i = 0; i < m; i++){
+            if(hand[i] <= 0 || s[i] >= cap) continue;
+            if(best == -1 || hand[i] * price[i] > hand[best] * price[best]) best = i;
+        }
+        if(best != -1) mine[best] += share * hand[best];
+    }
+
+    private int[] done = new int[256];
+    private int stamp;
+    private final double[] mainCost = new double[64];
+
+    /**
+     * Runs a schedule and returns the value of the result: discounted wealth over the horizon, with a premium for the final state.
+     *
+     * @param record receives the concrete steps, may be null
+     */
+    public double simulate(int[] seq, int n, List<Step> record){
+        reset();
+        if(done.length < n) done = new int[n * 2];
+        if(++stamp == Integer.MAX_VALUE){
+            Arrays.fill(done, 0);
+            stamp = 1;
+        }
+        int k = 0, reach = 0;
+        while(k < n && t < horizon){
+            if(done[k] == stamp){
+                k++;
+                continue;
+            }
+            int token = seq[k];
+            if(!prepare(token)){
+                k++;
+                continue;
+            }
+            System.arraycopy(cost, 0, mainCost, 0, m);
+            double w = wait(cost), b = build;
+            if(t + w + b > horizon){
+                k++;
+                continue;
+            }
+            if(w > 1.5){
+                //use the time: pull a later step forward if that does not delay this one
+                boolean pulled = false;
+                for(int j = k + 1, tried = 0; j < n && tried < BACKFILL; j++){
+                    if(done[j] == stamp || seq[j] == token) continue;
+                    tried++;
+                    if(!prepare(seq[j]) || build > w) continue;
+                    boolean fits = true;
+                    for(int i = 0; i < m && fits; i++){
+                        if(cost[i] <= 0) continue;
+                        fits = s[i] - reserve[i] >= cost[i] && (mainCost[i] <= 0 || s[i] - reserve[i] + net[i] * w - mainCost[i] >= cost[i]);
+                    }
+                    if(!fits) continue;
+                    done[j] = stamp;
+                    execute(seq[j], record);
+                    pulled = true;
+                    break;
+                }
+                if(pulled) continue;
+            }
+            if(w > 0){
+                //rates may change on the way (a stock can run empty), so approach the point in time in steps
+                double w0 = w;
+                for(int iter = 0; iter < 8 && w > 1e-6; iter++){
+                    double limit = next();
+                    advance(Math.min(w, limit + 1e-6));
+                    if(t + b > horizon) break;
+                    w = wait(mainCost);
+                    if(w > 4 * w0 + 60) break;
+                }
+                if(w > 1e-3 || t + b > horizon){
+                    k++;
+                    continue;
+                }
+            }
+            if(!prepare(token)){
+                k++;
+                continue;
+            }
+            execute(token, record);
+            k++;
+        }
+        if(t < horizon){
+            Arrays.fill(mine, 0);
+            mineBest(1);
+            advance(horizon - t);
+        }
+        return integral * discount + wealth * Math.exp(-discount * horizon) + credit;
+    }
+
+    /** Time until a stock runs empty. */
+    private double next(){
+        double h = Double.POSITIVE_INFINITY;
+        if(!anyFactory) return h;
+        for(int i = 0; i < m; i++){
+            double r = net[i] + mine[i];
+            if(r < -1e-9 && s[i] > 1e-6) h = Math.min(h, s[i] / -r);
+        }
+        return h;
+    }
+
+    /** Pays for the prepared step, builds it and puts it into effect. */
+    private void execute(int token, List<Step> record){
+        double b = build, begin = t;
+        for(int i = 0; i < m; i++){
+            if(cost[i] == 0) continue;
+            double a = s[i];
+            s[i] -= cost[i];
+            wealth += price[i] * (Math.min(s[i], cap) - Math.min(a, cap));
+        }
+        Step st = null;
+        if(record != null){
+            st = new Step();
+            st.type = tType[token];
+            st.token = token;
+            st.object = object;
+            st.variant = variant;
+            st.panels = st.type == CORE_FACTORY && tA[token] == 1;
+            st.start = begin;
+            st.cost = unpack(cost);
+            record.add(st);
+        }
+        int o = object, v = variant;
+        Arrays.fill(mine, 0);
+        advance(b);
+        object = o;
+        variant = v;
+        apply(token);
+        if(st != null) st.finish = t;
+    }
+
+    /**
+     * Builds a schedule step by step. Among all steps that pay for themselves within the horizon it takes the one that wins a
+     * pairwise exchange argument: of two investments with cost c and yield r, doing the one with the smaller c * (1 + R / r)
+     * first gets both sooner, where R is the income at the time. The result is a decent schedule, not a good one: it cannot see
+     * that a step pays off only through later ones. {@link Scheduler} improves on it.
+     *
+     * @param weight factor on the price of each item, which steers what the construction considers useful
+     */
+    public int[] construct(double[] weight, int limit){
+        reset();
+        int[] seq = new int[limit];
+        int n = 0;
+        double[] value = new double[m], net0 = new double[m];
+        for(int i = 0; i < m; i++) value[i] = price[i] * weight[i];
+        Saved saved = new Saved();
+        while(t < horizon && n < limit){
+            int best = -1;
+            double bestKey = Double.POSITIVE_INFINITY, bestWait = 0;
+            double income = valueRate(value) + handValue(value);
+            System.arraycopy(net, 0, net0, 0, m);
+            for(int c = 0; c < tokens; c++){
+                if(tType[c] == CORE_UPGRADE || !prepare(c)) continue;
+                double w = wait(cost), b = build, spend = 0;
+                if(t + w + b > horizon) continue;
+                for(int i = 0; i < m; i++) spend += value[i] * cost[i];
+                saved.save();
+                apply(c);
+                double gain = valueRate(value) + demandValue * 5 + handValue(value) - income;
+                saved.restore();
+                if(gain <= 1e-9 || gain * (horizon - t - w - b) < spend) continue;
+                double effort = spend + income * (b + 0.3 * w);
+                double key = effort * (1 + income / gain);
+                if(key < bestKey){
+                    bestKey = key;
+                    best = c;
+                    bestWait = w;
+                }
+            }
+            if(best == -1) break;
+            prepare(best);
+            double w = wait(cost);
+            if(w > 0) advance(w);
+            if(!prepare(best)) break;
+            execute(best, null);
+            seq[n++] = best;
+        }
+        return Arrays.copyOf(seq, n);
+    }
+
+    /** Value of the current net income; items that are at capacity count less. */
+    private double valueRate(double[] value){
+        double v = 0;
+        for(int i = 0; i < m; i++) v += value[i] * net[i] * (s[i] >= cap && net[i] > 0 ? surplus : 1);
+        return v;
+    }
+
+    private double handValue(double[] value){
+        double best = 0;
+        for(int i = 0; i < m; i++) best = Math.max(best, mineRate[coreIndex][i] * value[i]);
+        return best;
+    }
+
+    /** Copy of everything that {@link #apply} may change. */
+    private final class Saved{
+        final double[] s = new double[m], net = new double[m], inflow = new double[m], raw = new double[Economy.this.raw.length], out = new double[treeOut.length];
+        final int[] lineBuilt = new int[lines], lineSlot = new int[Economy.this.lineSlot.length], coreSlot = new int[Economy.this.coreSlot.length], factories = new int[recipes];
+        final boolean[] fast = new boolean[treeFast.length], shared = new boolean[pairShared.length], gen = new boolean[pairShared.length], demand = new boolean[demandOn.length];
+        final double[] power = new double[pairShared.length];
+        double burn, wealth, cap, demandValue;
+        int coreIndex, object, level;
+        boolean any;
+
+        void save(){
+            System.arraycopy(Economy.this.s, 0, s, 0, m);
+            System.arraycopy(Economy.this.net, 0, net, 0, m);
+            System.arraycopy(Economy.this.inflow, 0, inflow, 0, m);
+            System.arraycopy(Economy.this.raw, 0, raw, 0, raw.length);
+            System.arraycopy(treeOut, 0, out, 0, out.length);
+            System.arraycopy(Economy.this.lineBuilt, 0, lineBuilt, 0, lines);
+            System.arraycopy(Economy.this.lineSlot, 0, lineSlot, 0, lineSlot.length);
+            System.arraycopy(Economy.this.coreSlot, 0, coreSlot, 0, coreSlot.length);
+            System.arraycopy(Economy.this.factories, 0, factories, 0, recipes);
+            System.arraycopy(treeFast, 0, fast, 0, fast.length);
+            System.arraycopy(pairShared, 0, shared, 0, shared.length);
+            System.arraycopy(pairGenerator, 0, gen, 0, gen.length);
+            System.arraycopy(pairPower, 0, power, 0, power.length);
+            System.arraycopy(demandOn, 0, demand, 0, demand.length);
+            burn = Economy.this.burn;
+            wealth = Economy.this.wealth;
+            cap = Economy.this.cap;
+            demandValue = Economy.this.demandValue;
+            coreIndex = Economy.this.coreIndex;
+            any = anyFactory;
+            object = Economy.this.object;
+            level = object >= 0 && object < Economy.this.level.length ? Economy.this.level[object] : -1;
+        }
+
+        void restore(){
+            System.arraycopy(s, 0, Economy.this.s, 0, m);
+            System.arraycopy(net, 0, Economy.this.net, 0, m);
+            System.arraycopy(inflow, 0, Economy.this.inflow, 0, m);
+            System.arraycopy(raw, 0, Economy.this.raw, 0, raw.length);
+            System.arraycopy(out, 0, treeOut, 0, out.length);
+            System.arraycopy(lineBuilt, 0, Economy.this.lineBuilt, 0, lines);
+            System.arraycopy(lineSlot, 0, Economy.this.lineSlot, 0, lineSlot.length);
+            System.arraycopy(coreSlot, 0, Economy.this.coreSlot, 0, coreSlot.length);
+            System.arraycopy(factories, 0, Economy.this.factories, 0, recipes);
+            System.arraycopy(fast, 0, treeFast, 0, fast.length);
+            System.arraycopy(shared, 0, pairShared, 0, shared.length);
+            System.arraycopy(gen, 0, pairGenerator, 0, gen.length);
+            System.arraycopy(power, 0, pairPower, 0, power.length);
+            System.arraycopy(demand, 0, demandOn, 0, demand.length);
+            Economy.this.burn = burn;
+            Economy.this.wealth = wealth;
+            Economy.this.cap = cap;
+            Economy.this.demandValue = demandValue;
+            Economy.this.coreIndex = coreIndex;
+            anyFactory = any;
+            Economy.this.object = object;
+            if(object >= 0 && object < Economy.this.level.length) Economy.this.level[object] = level;
+        }
+    }
+
+    //endregion
+    //region results of the last simulation
+
+    public double time(){
+        return t;
+    }
+
+    /** Stock per catalog item. */
+    public double[] stock(){
+        return unpack(s);
+    }
+
+    /** Net income per catalog item, without hand mining. */
+    public double[] income(){
+        return unpack(net);
+    }
+
+    public double wealth(){
+        return wealth;
+    }
+
+    public String describe(int token){
+        return switch(tType[token]){
+            case NEW -> "drill " + cat.items[item[gItem[tA[token]]]].name + " L" + (tB[token] + 1) + " tree " + gTree[tA[token]];
+            case UPGRADE -> "upgrade " + cat.items[item[gItem[tA[token]]]].name + " L" + (tB[token] + 1) + " tree " + gTree[tA[token]];
+            case FAST_BELT -> "fast belts tree " + tA[token];
+            case LINE_FACTORY -> cat.crafters.get(tB[token]).name + " beside tree " + tA[token];
+            case CORE_FACTORY -> cat.crafters.get(tB[token]).name + " at core" + (tA[token] == 1 ? " (panels)" : "");
+            case CORE_UPGRADE -> "core upgrade";
+            default -> "demand " + tA[token];
+        };
+    }
+
+    //endregion
+}

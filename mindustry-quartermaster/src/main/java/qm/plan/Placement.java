@@ -1,0 +1,43 @@
+package qm.plan;
+
+import qm.model.*;
+
+/** One block of a blueprint: what stands where. Coordinates are local to the grid and refer to the lower left corner. */
+public final class Placement{
+    public static final int NO_CONFIG = 0, ITEM = 1, LINK = 2;
+
+    public final Catalog.Block block;
+    public final int x, y, rotation;
+    public final int configKind;
+    /** Item id, or the x offset of a link. */
+    public final int configA;
+    /** The y offset of a link. */
+    public final int configB;
+
+    public Placement(Catalog.Block block, int x, int y, int rotation, int configKind, int configA, int configB){
+        this.block = block;
+        this.x = x;
+        this.y = y;
+        this.rotation = rotation;
+        this.configKind = configKind;
+        this.configA = configA;
+        this.configB = configB;
+    }
+
+    public Placement(Catalog.Block block, int x, int y, int rotation){
+        this(block, x, y, rotation, NO_CONFIG, 0, 0);
+    }
+
+    public static Placement item(Catalog.Block block, int x, int y, int item){
+        return new Placement(block, x, y, 0, ITEM, item, 0);
+    }
+
+    public static Placement link(Catalog.Block block, int x, int y, int rotation, int dx, int dy){
+        return new Placement(block, x, y, rotation, LINK, dx, dy);
+    }
+
+    @Override
+    public String toString(){
+        return block.name + "@" + x + "," + y;
+    }
+}

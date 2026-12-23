@@ -1,0 +1,302 @@
+package qm.layout;
+
+import qm.model.*;
+
+import java.util.*;
+
+/**
+ * State of the ground plan while it is being optimized: which tile is used by what, how items flow, and what the result is worth.
+ *
+ * <p>A tile can carry two lines at once when they cross at a right angle (a junction), so belts are stored as nodes: node
+ * {@code tile} is the first line on the tile, node {@code tile + n} the crossing one.
+ */
+public final class Layout{
+    public static final int FREE = 0, BLOCKED = -1, RESERVED = -2, DRILL = -3;
+    /** Sink markers for {@link #next}. */
+    static final int NONE = -1, TO_CORE = -2, TO_DEMAND = -3;
+
+    public final Grid g;
+    public final Sites sites;
+    /** Number of tiles. */
+    public final int n;
+    /** FREE, BLOCKED, RESERVED, DRILL or the (positive) id of the first line on the tile. */
+    public final int[] occ;
+    /** Drill (site id) on each tile, or -1. */
+    final int[] drillAt;
+    /** Per node. */
+    final int[] lineOf, next;
+    final byte[] dir, role;
+    final double[] flow;
+    public final List<Line> lines = new ArrayList<>();
+    /** Per placed drill: site and node that it feeds; direct drills touching the core have node TO_CORE. */
+    public final List<int[]> drills = new ArrayList<>();
+    /** Items per second that reach a sink, per item, at the reference drill level. */
+    public final double[] out;
+    int belts;
+    /** Tiles that must not touch emitters of other items: -1 everything allowed, otherwise the item. */
+    final int[] pure;
+
+    public Layout(Grid g, Sites sites){
+        this.g = g;
+        this.sites = sites;
+        n = g.w * g.h;
+        occ = new int[n];
+        drillAt = new int[n];
+        Arrays.fill(drillAt, -1);
+        lineOf = new int[2 * n];
+        next = new int[2 * n];
+        dir = new byte[2 * n];
+        role = new byte[2 * n];
+        flow = new double[2 * n];
+        out = new double[sites.cat.itemCount()];
+        pure = new int[n];
+        Arrays.fill(pure, -1);
+        for(int y = 0; y < g.h; y++){
+            for(int x = 0; x < g.w; x++) if(!g.usable(x, y) || g.isCore(x, y)) occ[g.idx(x, y)] = BLOCKED;
+        }
+    }
+
+    /** Empty copy that keeps only the static occupancy of {@code base}. */
+    public Layout(Layout base){
+        g = base.g;
+        sites = base.sites;
+        n = base.n;
+        occ = base.occ.clone();
+        for(int i = 0; i < n; i++) if(occ[i] > 0 || occ[i] == DRILL) occ[i] = FREE;
+        drillAt = new int[n];
+        Arrays.fill(drillAt, -1);
+        lineOf = new int[2 * n];
+        next = new int[2 * n];
+        dir = new byte[2 * n];
+        role = new byte[2 * n];
+        flow = new double[2 * n];
+        out = new double[base.out.length];
+        pure = new int[n];
+        Arrays.fill(pure, -1);
+    }
+
+    public void reserve(int x, int y, int size){
+        for(int dy = 0; dy < size; dy++){
+            for(int dx = 0; dx < size; dx++) if(g.in(x + dx, y + dy) && occ[g.idx(x + dx, y + dy)] == FREE) occ[g.idx(x + dx, y + dy)] = RESERVED;
+        }
+    }
+
+    public boolean isFree(int x, int y){
+        return g.in(x, y) && occ[g.idx(x, y)] == FREE;
+    }
+
+    /** The only node on a tile, or -1 when there is none or two of them. */
+    int node(int tile){
+        boolean a = lineOf[tile] > 0, b = lineOf[tile + n] > 0;
+        return a == b ? -1 : a ? tile : tile + n;
+    }
+
+    boolean isJunction(int tile){
+        return lineOf[tile] > 0 && lineOf[tile + n] > 0;
+    }
+
+    int nodeOf(int tile, int line){
+        return lineOf[tile] == line ? tile : lineOf[tile + n] == line ? tile + n : -1;
+    }
+
+    /** Whether a new line may cross the tile in direction d by turning it into a junction. */
+    boolean crossable(int tile, int d){
+        int a = node(tile);
+        if(a == -1 || role[a] != Line.BELT || (dir[a] & 1) == (d & 1)) return false;
+        //the existing line must run straight through
+        int x = tile % g.w, y = tile / g.w, bx = x - Dir.DX[dir[a]], by = y - Dir.DY[dir[a]];
+        if(!g.in(bx, by)) return false;
+        int back = nodeOf(g.idx(bx, by), lineOf[a]);
+        if(back == -1 || next[back] != a) return false;
+        //nothing may enter from the sides
+        for(int s = 1; s <= 3; s += 2){
+            int sd = (dir[a] + s) & 3, sx = x + Dir.DX[sd], sy = y + Dir.DY[sd];
+            if(!g.in(sx, sy)) return false;
+            int st = g.idx(sx, sy);
+            for(int k = 0; k < 2; k++) if(lineOf[st + k * n] > 0 && next[st + k * n] == a) return false;
+        }
+        return true;
+    }
+
+    /** Adds a line without its drills. The tiles must be free or crossable. */
+    public int addLine(Line l){
+        lines.add(l);
+        int id = lines.size();
+        int prev = -1;
+        for(int k = 0; k < l.tiles.length; k++){
+            int t = l.tiles[k];
+            int node = lineOf[t] > 0 ? t + n : t;
+            if(occ[t] <= FREE) occ[t] = id;
+            lineOf[node] = id;
+            dir[node] = l.dirs[k];
+            role[node] = l.roles[k];
+            flow[node] = 0;
+            if(prev != -1) next[prev] = node;
+            prev = node;
+            if(l.only != -1) pure[t] = l.only;
+            belts++;
+        }
+        if(l.join == Line.CORE) next[prev] = TO_CORE;
+        else if(l.join == Line.DEMAND) next[prev] = TO_DEMAND;
+        else next[prev] = node(l.join);
+        return id;
+    }
+
+    /** Whether a line can be placed as it is. */
+    public boolean fits(Line l){
+        for(int k = 0; k < l.tiles.length; k++){
+            int t = l.tiles[k];
+            if(occ[t] == FREE) continue;
+            if(l.roles[k] != Line.BELT || !crossable(t, l.dirs[k])) return false;
+        }
+        return l.join < 0 || node(l.join) != -1 && role[node(l.join)] == Line.BELT;
+    }
+
+    /** Smallest spare capacity between a node and its sink. */
+    double spare(int node, double capacity){
+        double s = capacity;
+        for(int guard = 0; node >= 0 && guard < 2 * n; node = next[node], guard++) s = Math.min(s, capacity - flow[node]);
+        return s;
+    }
+
+    boolean siteFree(int s){
+        int sx = sites.x[s], sy = sites.y[s], sz = sites.size[s];
+        for(int dy = 0; dy < sz; dy++){
+            for(int dx = 0; dx < sz; dx++) if(occ[g.idx(sx + dx, sy + dy)] != FREE) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Best belt for a drill on the site: among the lines that it touches the one with the most spare capacity, and on that line
+     * the tile closest to the sink. Returns TO_CORE when it touches the core, NONE if it touches nothing usable or would pollute a
+     * dedicated line.
+     */
+    int attach(int s, double capacity){
+        int sx = sites.x[s], sy = sites.y[s], sz = sites.size[s], best = NONE;
+        double bestSpare = -1;
+        boolean core = false;
+        for(int side = 0; side < 4; side++){
+            for(int k = 0; k < sz; k++){
+                int x = side == 0 ? sx + sz : side == 2 ? sx - 1 : sx + k;
+                int y = side == 1 ? sy + sz : side == 3 ? sy - 1 : sy + k;
+                if(!g.in(x, y)) continue;
+                if(g.isCore(x, y)){
+                    core = true;
+                    continue;
+                }
+                int t = g.idx(x, y);
+                if(pure[t] != -1 && pure[t] != sites.item[s]) return NONE;
+                int node = node(t);
+                if(node == -1 || role[node] == Line.BRIDGE_OUT) continue;
+                if(best != NONE && lineOf[best] == lineOf[node]){
+                    if(downstream(best, node)) best = node;
+                    continue;
+                }
+                double sp = spare(node, capacity);
+                if(sp > bestSpare){
+                    bestSpare = sp;
+                    best = node;
+                }
+            }
+        }
+        return core ? TO_CORE : best;
+    }
+
+    /** Whether b lies between a and the end of their common line. */
+    private boolean downstream(int a, int b){
+        int line = lineOf[a];
+        while(a >= 0 && lineOf[a] == line){
+            if(a == b) return true;
+            a = next[a];
+        }
+        return false;
+    }
+
+    public void addDrill(int s, int node){
+        int sx = sites.x[s], sy = sites.y[s], sz = sites.size[s];
+        for(int dy = 0; dy < sz; dy++){
+            for(int dx = 0; dx < sz; dx++){
+                int t = g.idx(sx + dx, sy + dy);
+                occ[t] = DRILL;
+                drillAt[t] = s;
+            }
+        }
+        drills.add(new int[]{s, node});
+        push(node, sites.rate[s]);
+        out[sites.item[s]] += sites.rate[s];
+    }
+
+    public void removeDrill(int index){
+        int[] d = drills.get(index);
+        int s = d[0], sx = sites.x[s], sy = sites.y[s], sz = sites.size[s];
+        for(int dy = 0; dy < sz; dy++){
+            for(int dx = 0; dx < sz; dx++){
+                int t = g.idx(sx + dx, sy + dy);
+                occ[t] = FREE;
+                drillAt[t] = -1;
+            }
+        }
+        push(d[1], -sites.rate[s]);
+        out[sites.item[s]] -= sites.rate[s];
+        int last = drills.size() - 1;
+        drills.set(index, drills.get(last));
+        drills.remove(last);
+    }
+
+    private void push(int node, double amount){
+        for(int guard = 0; node >= 0 && guard < 2 * n; node = next[node], guard++) flow[node] += amount;
+    }
+
+    public int beltCount(){
+        return belts;
+    }
+
+    //region queries for finished layouts
+
+    /** Whether a belt on the tile is dedicated to one item. */
+    public boolean isPure(int x, int y){
+        return g.in(x, y) && pure[g.idx(x, y)] != -1;
+    }
+
+    public boolean isCrossing(int tile){
+        return isJunction(tile);
+    }
+
+    /** Index of the line that line {@code i} ends in, or -1. */
+    public int parentOf(int i){
+        Line l = lines.get(i);
+        int last = nodeOf(l.tiles[l.tiles.length - 1], i + 1);
+        return next[last] < 0 ? -1 : lineOf[next[last]] - 1;
+    }
+
+    /** Position within the parent line where line {@code i} ends. */
+    public int parentPosOf(int i){
+        int p = parentOf(i);
+        if(p == -1) return -1;
+        Line l = lines.get(i);
+        int node = next[nodeOf(l.tiles[l.tiles.length - 1], i + 1)];
+        return posOf(p, node % n);
+    }
+
+    public int posOf(int line, int tile){
+        int[] t = lines.get(line).tiles;
+        for(int k = 0; k < t.length; k++) if(t[k] == tile) return k;
+        return -1;
+    }
+
+    /** Items per second over a tile of a line, at the reference drill level. */
+    public double flowAt(int line, int pos){
+        return flow[nodeOf(lines.get(line).tiles[pos], line + 1)];
+    }
+
+    /** Line and position fed by the drill with the given index in {@link #drills}, or null if it touches the core. */
+    public int[] feeds(int drill){
+        int node = drills.get(drill)[1];
+        if(node < 0) return null;
+        int line = lineOf[node] - 1;
+        return new int[]{line, posOf(line, node % n)};
+    }
+
+    //endregion
+}

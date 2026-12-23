@@ -1,0 +1,64 @@
+package qm.model;
+
+/**
+ * Snapshot of the part of the map that matters for planning: the bounding box of the allowed zone and the core. All planner
+ * coordinates are local to this box; {@link #offX}/{@link #offY} convert back to world tiles.
+ */
+public final class Grid{
+    public final int w, h, offX, offY;
+    /** Item that a ground drill gets from the tile, or -1. */
+    public final short[] ore;
+    /** Terrain allows construction and no foreign building stands here. */
+    public final boolean[] free;
+    /** Player allowed the agent to build here. */
+    public final boolean[] zone;
+    /** Liquid tiles where a water pump can stand. */
+    public final boolean[] water;
+    /** Lower left corner and size of the core. */
+    public int coreX, coreY, coreSize;
+
+    public Grid(int w, int h, int offX, int offY){
+        this.w = w;
+        this.h = h;
+        this.offX = offX;
+        this.offY = offY;
+        ore = new short[w * h];
+        java.util.Arrays.fill(ore, (short)-1);
+        free = new boolean[w * h];
+        zone = new boolean[w * h];
+        water = new boolean[w * h];
+    }
+
+    public int idx(int x, int y){
+        return x + y * w;
+    }
+
+    public boolean in(int x, int y){
+        return x >= 0 && y >= 0 && x < w && y < h;
+    }
+
+    public boolean usable(int x, int y){
+        return in(x, y) && free[x + y * w] && zone[x + y * w];
+    }
+
+    public boolean isCore(int x, int y){
+        return x >= coreX && y >= coreY && x < coreX + coreSize && y < coreY + coreSize;
+    }
+
+    /** Footprint check for a square block with its lower left corner at (x, y). */
+    public boolean usable(int x, int y, int size){
+        for(int dy = 0; dy < size; dy++){
+            for(int dx = 0; dx < size; dx++){
+                if(!usable(x + dx, y + dy)) return false;
+            }
+        }
+        return true;
+    }
+
+    /** Chebyshev distance from a tile to the core footprint. */
+    public int coreDistance(int x, int y){
+        int dx = Math.max(0, Math.max(coreX - x, x - (coreX + coreSize - 1)));
+        int dy = Math.max(0, Math.max(coreY - y, y - (coreY + coreSize - 1)));
+        return Math.max(dx, dy);
+    }
+}
