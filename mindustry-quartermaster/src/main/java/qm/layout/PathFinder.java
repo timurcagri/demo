@@ -13,7 +13,7 @@ import java.util.*;
 public final class PathFinder{
     public static final int INF = Integer.MAX_VALUE / 2;
     /** Costs in tenths of a belt tile. */
-    static final int TURN = 3, JUNCTION = 25, BRIDGE = 90, NEAR_CORE_TURN = 25;
+    static final int TURN = 3, JUNCTION = 25, BRIDGE = 90, NEAR_CORE_TURN = 25, AVOIDED = 60;
     private static final int BUCKETS = 1 << 12;
     /** Successor markers. */
     static final int END_CORE = -2, END_JOIN = -3, END_DEMAND = -4;
@@ -66,6 +66,8 @@ public final class PathFinder{
         public boolean demandBuilding;
         /** Footprint of the demand building, and the directions in which a belt may enter it, one bit each. */
         public int demandX, demandY, demandSize = 1, demandEntry = 15;
+        /** Cost per tile for the last belt before a demand building, which may touch it. */
+        public int[] endCost;
     }
 
     /** @param tileCost cost of a belt on each tile, INF where it must not go */
@@ -74,6 +76,7 @@ public final class PathFinder{
         for(int i = 0; i < BUCKETS; i++) fill[i] = 0;
         pending = 0;
         clean = sinks.clean;
+        onTile = !sinks.demandBuilding;
 
         if(sinks.core){
             int x0 = g.coreX, y0 = g.coreY, s = g.coreSize;
@@ -126,7 +129,8 @@ public final class PathFinder{
                     for(int d = 0; d < 4; d++){
                         //the belt must not hand the items on to something else
                         int fx = t % g.w + Dir.DX[d], fy = t / g.w + Dir.DY[d];
-                        if(!l.isBelt(fx, fy) && !(g.in(fx, fy) && g.isCore(fx, fy))) push(t * 4 + d, 0, END_DEMAND, STEP, (float)sinks.capacity, -1);
+                        if(l.isBelt(fx, fy) || g.in(fx, fy) && (g.isCore(fx, fy) || g.accepts[g.idx(fx, fy)])) continue;
+                        push(t * 4 + d, g.in(fx, fy) && l.occ[g.idx(fx, fy)] == Layout.RESERVED ? AVOIDED : 0, END_DEMAND, STEP, (float)sinks.capacity, -1);
                     }
                 }
             }
@@ -153,12 +157,12 @@ public final class PathFinder{
     private void demand(Layout l, int x, int y, int d, Sinks sinks, int[] tileCost){
         if(!l.isFree(x, y) || (sinks.demandEntry >> d & 1) == 0) return;
         int t = g.idx(x, y);
-        push(t * 4 + d, tileCost[t], END_DEMAND, STEP, (float)sinks.capacity, -1);
+        push(t * 4 + d, sinks.endCost == null ? tileCost[t] : sinks.endCost[t], END_DEMAND, STEP, (float)sinks.capacity, -1);
     }
 
     private void expand(Layout l, int state, int c, int[] tileCost){
         int v = state >> 2, dv = state & 3, vx = v % g.w, vy = v / g.w;
-        boolean nearCore = succ[state] == END_CORE;
+        boolean nearCore = succ[state] == END_CORE, tile = succ[state] == END_DEMAND && onTile;
         for(int d = 0; d < 4; d++){
             if(d == Dir.opposite(dv)) continue;
             int turn = d == dv ? 0 : nearCore ? NEAR_CORE_TURN : TURN;
@@ -182,7 +186,7 @@ public final class PathFinder{
                 }
             }
             //the end of a bridge hands items to everything around it
-            if(bridgeRange > 0 && !quiet(l, vx, vy)) continue;
+            if(bridgeRange > 0 && (tile || !quiet(l, vx, vy))) continue;
             for(int k = 2; k <= bridgeRange; k++){
                 int bx = vx - k * Dir.DX[d], by = vy - k * Dir.DY[d];
                 if(!l.isFree(bx, by)) continue;
@@ -193,10 +197,11 @@ public final class PathFinder{
         }
     }
 
-    private boolean clean;
+    private boolean clean, onTile;
 
-    /** Whether a bridge can end on the tile without mixing items on a dedicated belt. */
+    /** Whether a bridge can end on the tile without handing items to a dedicated belt or to a building of the player. */
     private boolean quiet(Layout l, int x, int y){
+        if(l.mustBeQuiet(x, y)) return false;
         for(int s = 0; s < 4; s++){
             int nx = x + Dir.DX[s], ny = y + Dir.DY[s];
             if(g.in(nx, ny) && (clean ? l.isBelt(nx, ny) : l.isPure(nx, ny))) return false;

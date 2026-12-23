@@ -25,13 +25,13 @@ public final class LayoutDemo{
             Headless.loadMap(map, 1);
             CoreBuild core = Team.sharded.core();
             Catalog cat = CatalogReader.read(Team.sharded, Vars.state.rules);
-            Grid g = WorldScanner.scan(Team.sharded, Inspect.around(core, radius), core, null);
+            Grid g = WorldScanner.scan(Team.sharded, Inspect.around(core, radius), core, null, null);
             int[] ore = Inspect.oreTiles(g, cat);
             double[] p = Prices.derive(cat, ore, null);
             for(String level : new String[]{"mechanical-drill", "pneumatic-drill"}){
                 List<Catalog.Drill> allowed = new ArrayList<>();
                 for(Catalog.Drill d : cat.drills) if(d.size == 2 && d.tier <= cat.byName(cat.drills, level).tier) allowed.add(d);
-                Sites sites = new Sites(g, cat, allowed);
+                Sites sites = new Sites(g, cat, allowed, null);
                 LayoutSearch.Params prm = new LayoutSearch.Params();
                 prm.price = p;
                 prm.target = cat.zero();

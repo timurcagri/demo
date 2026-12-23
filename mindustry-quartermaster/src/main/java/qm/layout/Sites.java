@@ -21,7 +21,8 @@ public final class Sites{
     /** Site id by size index and lower left tile, or -1. */
     final int[][] at;
 
-    public Sites(Grid g, Catalog cat, List<Catalog.Drill> allowed){
+    /** @param extra tells for a lower left corner and a size whether a drill stands there, even if it is outside of the zone */
+    public Sites(Grid g, Catalog cat, List<Catalog.Drill> allowed, Stands extra){
         this.g = g;
         this.cat = cat;
         TreeSet<Integer> ss = new TreeSet<>();
@@ -36,7 +37,7 @@ public final class Sites{
             Arrays.fill(at[s], -1);
             for(int cy = 0; cy + sizes[s] <= g.h; cy++){
                 for(int cx = 0; cx + sizes[s] <= g.w; cx++){
-                    if(!g.usable(cx, cy, sizes[s])) continue;
+                    if(!g.usable(cx, cy, sizes[s]) && (extra == null || !extra.drill(cx, cy, sizes[s]))) continue;
                     Catalog.Drill best = null;
                     int bi = -1, bc = 0;
                     for(Catalog.Drill d : allowed){
@@ -72,6 +73,11 @@ public final class Sites{
             count[i] = f[4];
             rate[i] = drill[i].rate(f[3], f[4]);
         }
+    }
+
+    /** Tells where drills have been built. */
+    public interface Stands{
+        boolean drill(int x, int y, int size);
     }
 
     /**

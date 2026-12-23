@@ -11,7 +11,7 @@ import java.util.*;
  * {@code tile} is the first line on the tile, node {@code tile + n} the crossing one.
  */
 public final class Layout{
-    public static final int FREE = 0, BLOCKED = -1, RESERVED = -2, DRILL = -3;
+    public static final int FREE = 0, BLOCKED = -1, RESERVED = -2, DRILL = -3, OUTSIDE = -4;
     /** Sink markers for {@link #next}. */
     static final int NONE = -1, TO_CORE = -2, TO_DEMAND = -3;
 
@@ -19,7 +19,7 @@ public final class Layout{
     public final Sites sites;
     /** Number of tiles. */
     public final int n;
-    /** FREE, BLOCKED, RESERVED, DRILL or the (positive) id of the first line on the tile. */
+    /** FREE, BLOCKED, RESERVED, DRILL, OUTSIDE or the (positive) id of the first line on the tile. */
     public final int[] occ;
     /** Drill (site id) on each tile, or -1. */
     final int[] drillAt;
@@ -40,6 +40,10 @@ public final class Layout{
     final int[] pure;
     /** Tiles where only belts may be placed, because a larger core is going to cover them. */
     private final boolean[] beltsOnly;
+    /** Tiles where nothing may stand that hands items to its neighbours, because one of them belongs to the player. */
+    private final boolean[] quiet;
+    /** Tiles of buildings that stand, at least partly, outside of the zone: they stay in use, but nothing changes there. */
+    private final boolean[] outside;
 
     public Layout(Grid g, Sites sites){
         this.g = g;
@@ -57,8 +61,13 @@ public final class Layout{
         pure = new int[n];
         Arrays.fill(pure, -1);
         beltsOnly = new boolean[n];
+        quiet = new boolean[n];
+        outside = new boolean[n];
         for(int y = 0; y < g.h; y++){
-            for(int x = 0; x < g.w; x++) if(!g.usable(x, y) || g.isCore(x, y)) occ[g.idx(x, y)] = BLOCKED;
+            for(int x = 0; x < g.w; x++){
+                if(!g.usable(x, y) || g.isCore(x, y)) occ[g.idx(x, y)] = BLOCKED;
+                quiet[g.idx(x, y)] = g.besideAcceptor(x, y);
+            }
         }
     }
 
@@ -68,7 +77,8 @@ public final class Layout{
         sites = base.sites;
         n = base.n;
         occ = base.occ.clone();
-        for(int i = 0; i < n; i++) if(occ[i] > 0 || occ[i] == DRILL) occ[i] = FREE;
+        outside = base.outside;
+        for(int i = 0; i < n; i++) if(occ[i] > 0 || occ[i] == DRILL) occ[i] = outside[i] ? OUTSIDE : FREE;
         drillAt = new int[n];
         Arrays.fill(drillAt, -1);
         lineOf = new int[2 * n];
@@ -80,6 +90,7 @@ public final class Layout{
         pure = new int[n];
         Arrays.fill(pure, -1);
         beltsOnly = base.beltsOnly;
+        quiet = base.quiet;
     }
 
     /** Keeps drills and factories away from an area. */
@@ -87,9 +98,29 @@ public final class Layout{
         for(int dy = 0; dy < size; dy++) for(int dx = 0; dx < size; dx++) if(g.in(x + dx, y + dy)) beltsOnly[g.idx(x + dx, y + dy)] = true;
     }
 
+    /** Allows belts that stand there already, and nothing else, in an area that is not entirely within the zone. */
+    public void keepOnly(int x, int y, int size){
+        for(int dy = 0; dy < size; dy++){
+            for(int dx = 0; dx < size; dx++){
+                if(!g.in(x + dx, y + dy) || g.isCore(x + dx, y + dy)) continue;
+                int t = g.idx(x + dx, y + dy);
+                outside[t] = true;
+                if(occ[t] == FREE || occ[t] == BLOCKED) occ[t] = OUTSIDE;
+            }
+        }
+    }
+
     /** Whether something other than a belt can be placed on the tile. */
     public boolean isBuildable(int x, int y){
-        return isFree(x, y) && !beltsOnly[g.idx(x, y)];
+        return isFree(x, y) && !beltsOnly[g.idx(x, y)] && !quiet[g.idx(x, y)];
+    }
+
+    /**
+     * Whether an existing belt on the tile must not be replaced by something that hands items to its sides: because they would go to a
+     * building of the player, or because the tile is not in the zone.
+     */
+    public boolean mustBeQuiet(int x, int y){
+        return g.in(x, y) && (quiet[g.idx(x, y)] || outside[g.idx(x, y)]);
     }
 
     /** Full copy, including lines and drills. */
@@ -132,7 +163,7 @@ public final class Layout{
     /** Whether a new line may cross the tile in direction d by turning it into a junction. */
     boolean crossable(int tile, int d){
         int a = node(tile);
-        if(a == -1 || role[a] != Line.BELT || (dir[a] & 1) == (d & 1)) return false;
+        if(a == -1 || role[a] != Line.BELT || (dir[a] & 1) == (d & 1) || next[a] == TO_DEMAND || outside[tile]) return false;
         //the existing line must run straight through
         int x = tile % g.w, y = tile / g.w, bx = x - Dir.DX[dir[a]], by = y - Dir.DY[dir[a]];
         if(!g.in(bx, by)) return false;
@@ -199,7 +230,7 @@ public final class Layout{
     public boolean fits(Line l){
         for(int k = 0; k < l.tiles.length; k++){
             int t = l.tiles[k];
-            if(occ[t] == FREE) continue;
+            if(occ[t] == FREE || occ[t] == OUTSIDE) continue;
             if(l.roles[k] != Line.BELT || !crossable(t, l.dirs[k])) return false;
         }
         return l.join < 0 || node(l.join) != -1 && role[node(l.join)] == Line.BELT;
@@ -217,7 +248,7 @@ public final class Layout{
         for(int dy = 0; dy < sz; dy++){
             for(int dx = 0; dx < sz; dx++){
                 int t = g.idx(sx + dx, sy + dy);
-                if(occ[t] != FREE || beltsOnly[t]) return false;
+                if(occ[t] != FREE || beltsOnly[t] || quiet[t]) return false;
             }
         }
         return true;

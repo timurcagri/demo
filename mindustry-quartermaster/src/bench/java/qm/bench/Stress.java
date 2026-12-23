@@ -1,0 +1,252 @@
+package qm.bench;
+
+import mindustry.*;
+import mindustry.game.*;
+import mindustry.world.blocks.storage.CoreBlock.*;
+import qm.game.*;
+import qm.layout.*;
+import qm.model.*;
+import qm.plan.*;
+
+import java.util.*;
+import java.util.concurrent.*;
+
+/**
+ * Plans for many random situations without the engine: demands appear and vanish, the zone changes, and the player builds in the
+ * middle of everything. After each plan a random part of it is carried out and checked by {@link Audit}. Arguments: maps.
+ */
+public final class Stress{
+    public static void main(String[] args){
+        double seconds = Double.parseDouble(System.getProperty("qm.seconds", "50"));
+        int seed = Integer.getInteger("qm.seed", 1), show = Integer.getInteger("qm.show", 2);
+        long budget = Long.getLong("qm.budget", 200), only = Long.getLong("qm.only", -1);
+        Headless.run(() -> {
+            ExecutorService pool = Executors.newFixedThreadPool(1);
+            Planner planner = new Planner(pool, 1);
+            planner.limitVariants = 1;
+            Map<String, Integer> problems = new TreeMap<>(), broken = new TreeMap<>();
+            int ways = 0, plans = 0, bad = 0, demands = 0, linked = 0, scenes = 0;
+            for(String map : args){
+                long end = System.currentTimeMillis() + (long)(seconds * 1000 / args.length);
+                Headless.loadMap(map, 1);
+                CoreBuild core = Team.sharded.core();
+                for(int scene = 0; System.currentTimeMillis() < end; scene++){
+                    scenes++;
+                    long id = seed * 1000L + scene;
+                    if(only != -1){
+                        if(id != only){
+                            if(scene > 1000) break;
+                            continue;
+                        }
+                        end = Long.MAX_VALUE;
+                    }
+                    Random r = new Random(id);
+                    Problem p = problem(core, 12 + r.nextInt(16));
+                    if(r.nextBoolean()) for(int i = 0; i < p.stock.length; i++) if(p.cat.items[i].buildable) p.stock[i] += r.nextInt(600);
+                    Situation s = new Situation(p, r);
+                    for(int round = 0; round < 4 && System.currentTimeMillis() < end; round++){
+                        s.disturb(round);
+                        planner.seed = id * 10 + round;
+                        Plan plan = planner.plan(s.p, budget);
+                        if(plan == null) break;
+                        plans++;
+                        for(int k = 0; k < plan.bp.demands.size(); k++){
+                            demands++;
+                            if(plan.bp.problems[k] != null) problems.merge(plan.bp.problems[k].replaceAll("yields .*", "yields it"), 1, Integer::sum);
+                        }
+                        Set<Integer> nets = new HashSet<>();
+                        for(SupplyPlanner.Link l : plan.bp.links) nets.add(l.net);
+                        for(SupplyPlanner.Outlet o : plan.bp.outlets) if(nets.contains(o.net)) linked++;
+                        int blocked = -1;
+                        for(int k = 0; k < plan.bp.problems.length; k++) if(plan.bp.problems[k] != null && plan.bp.problems[k].startsWith("no ")) blocked = k;
+                        Problem before = s.p;
+                        if(only != -1) describe(plan);
+                        Audit a = s.carryOut(plan);
+                        if(blocked != -1 && ++ways <= Integer.getInteger("qm.ways", 0)){
+                            Demand d = before.demands.get(blocked);
+                            System.out.println("== " + map + " scene " + id + " round " + round + " " + plan.bp.problems[blocked] + ": " + before.cat.items[d.item].name + " to " + (d.x + before.grid.offX) + "," + (d.y + before.grid.offY) + " size " + d.size);
+                            System.out.println(a.draw(before.grid.idx(d.x, d.y), 12));
+                        }
+                        if(a.errors.isEmpty()) continue;
+                        bad++;
+                        for(String e : a.errors) broken.merge(e.replaceAll("[0-9]+", "#"), 1, Integer::sum);
+                        if(bad <= show){
+                            System.out.println("== " + map + " scene " + id + " round " + round + " " + plan.bp.variant);
+                            for(int i = 0; i < Math.min(6, a.errors.size()); i++) System.out.println("   " + a.errors.get(i));
+                            if(a.where != -1) System.out.println(a.draw(a.where, 9));
+                        }
+                    }
+                }
+            }
+            System.out.printf("scenes %d plans %d with errors %d | demands %d with a source %d | problems %s%n", scenes, plans, bad, demands, linked, problems);
+            broken.entrySet().stream().sorted((x, y) -> y.getValue() - x.getValue()).limit(12).forEach(e -> System.out.println("  " + e.getValue() + "x " + e.getKey()));
+            pool.shutdownNow();
+        });
+    }
+
+    /** Prints what a plan does for the demands. */
+    private static void describe(Plan plan){
+        Grid g = plan.problem.grid;
+        Blueprint bp = plan.bp;
+        System.out.println("-- plan with " + bp.lineCount + " belts, " + plan.steps.size() + " steps, clears " + bp.clears);
+        for(int k = 0; k < bp.demands.size(); k++){
+            Demand d = bp.demands.get(k);
+            System.out.printf("   demand %d: %s to %d,%d size %d: %s%n", d.id, plan.problem.cat.items[d.item].name, d.x + g.offX, d.y + g.offY, d.size, bp.problems[k]);
+        }
+        for(Line l : plan.problem.lines) if(l.demand != -1) System.out.println("   before: " + line(plan.problem, l));
+        for(Line l : bp.layout.lines) if(l.demand != -1) System.out.println("   now:    " + line(plan.problem, l));
+        for(SupplyPlanner.Link l : bp.links) System.out.println("   source: net " + l.net + " line " + l.line + " at " + l.pos + (l.core ? " core" : l.outlet != -1 ? " branch" : " trunk " + l.trunk + " at " + l.trunkPos) + " " + l.parts + " removes " + l.removes);
+    }
+
+    private static String line(Problem p, Line l){
+        Grid g = p.grid;
+        int a = l.tiles[0], b = l.tiles[l.length() - 1];
+        return "demand " + l.demand + " " + (l.only == -1 ? "any" : p.cat.items[l.only].name) + " " + (a % g.w + g.offX) + "," + (a / g.w + g.offY) + " to " + (b % g.w + g.offX) + "," + (b / g.w + g.offY) + " length " + l.length() + " open " + l.open + " join " + l.join;
+    }
+
+    /** The situation at the start of a game, as the agent sees it. */
+    static Problem problem(CoreBuild core, int radius){
+        Problem[] out = {null};
+        Agent agent = new Agent(Team.sharded, Inspect.around(core, radius), new Play.ChargedBrain(), q -> {
+            out[0] = q.problem;
+            return null;
+        });
+        agent.update();
+        agent.dispose();
+        return out[0];
+    }
+
+    /** A game in progress, reduced to what matters for planning. */
+    private static final class Situation{
+        final Random r;
+        Problem p;
+        int ids;
+        /** What stood beside buildings of the player when they were put there. */
+        final Set<Placement> excused = new HashSet<>();
+
+        Situation(Problem p, Random r){
+            this.p = p;
+            this.r = r;
+            p.standing = new Standing(p.grid);
+        }
+
+        private int free(int size){
+            Grid g = p.grid;
+            for(int tries = 0; tries < 300; tries++){
+                int x = r.nextInt(g.w), y = r.nextInt(g.h);
+                boolean ok = g.coreDistance(x, y) > 1 + size;
+                for(int dy = 0; dy < size; dy++) for(int dx = 0; dx < size; dx++) ok &= g.in(x + dx, y + dy) && g.usable(x + dx, y + dy) && !g.isCore(x + dx, y + dy);
+                for(int t : p.handTile) if(t != -1 && t % g.w >= x && t % g.w < x + size && t / g.w >= y && t / g.w < y + size) ok = false;
+                if(ok) return g.idx(x, y);
+            }
+            return -1;
+        }
+
+        /** The player puts a building somewhere, possibly over something that the agent has built. */
+        private int build(int size){
+            int t = free(size);
+            if(t == -1) return -1;
+            Grid g = p.grid;
+            int x = t % g.w, y = t / g.w;
+            p.standing.all().removeIf(o -> o.x < x + size && x < o.x + o.block.size && o.y < y + size && y < o.y + o.block.size);
+            for(Placement q : p.standing.all()) if(q.x <= x + size && x <= q.x + q.block.size && q.y <= y + size && y <= q.y + q.block.size) excused.add(q);
+            for(int dy = 0; dy < size; dy++) for(int dx = 0; dx < size; dx++){
+                g.free[g.idx(x + dx, y + dy)] = false;
+                g.accepts[g.idx(x + dx, y + dy)] = true;
+            }
+            return t;
+        }
+
+        void disturb(int round){
+            Grid g = p.grid;
+            if(!p.demands.isEmpty() && r.nextInt(3) == 0) p.demands.remove(r.nextInt(p.demands.size()));
+            for(int n = r.nextInt(3); n > 0; n--){
+                Demand d = new Demand();
+                d.id = ++ids;
+                int size = r.nextInt(4), t = size == 0 ? free(1) : build(size);
+                if(t == -1) continue;
+                d.x = t % g.w;
+                d.y = t / g.w;
+                d.bx = d.x;
+                d.by = d.y;
+                d.size = size;
+                List<Integer> items = new ArrayList<>();
+                int[] ore = p.oreTiles();
+                for(Catalog.Item i : p.cat.items) if(ore[i.id] > 0 || p.stock[i.id] > 50 || i.name.equals("graphite") || i.name.equals("silicon")) items.add(i.id);
+                d.item = items.get(r.nextInt(items.size()));
+                d.rate = 0.3 + r.nextDouble() * 2;
+                if(size > 0) d.carry = r.nextBoolean() ? 0.05 : 0;
+                p.demands.add(d);
+            }
+            if(r.nextInt(3) == 0) build(1 + r.nextInt(3));
+            if(round > 0 && r.nextInt(4) == 0){
+                //the zone loses or gets back one side
+                int side = r.nextInt(4), at = 3 + r.nextInt(6);
+                boolean on = r.nextBoolean();
+                for(int t = 0; t < g.zone.length; t++){
+                    int x = t % g.w, y = t / g.w;
+                    int out = side == 0 ? x - g.coreX - g.coreSize : side == 1 ? y - g.coreY - g.coreSize : side == 2 ? g.coreX - x : g.coreY - y;
+                    if(out >= at) g.zone[t] = on;
+                }
+            }
+        }
+
+        /** Carries out a random part of the plan and prepares the next problem. */
+        Audit carryOut(Plan plan){
+            Blueprint bp = plan.bp;
+            Standing s = p.standing;
+            for(Placement c : bp.clears) s.remove(c);
+            tidy(bp, s);
+            int steps = r.nextInt(3) == 0 ? plan.steps.size() : r.nextInt(plan.steps.size() + 1);
+            Economy.Start state = bp.survey(s, plan.start);
+            List<String> violations = new ArrayList<>();
+            for(int k = 0; k < steps; k++){
+                Economy.Step step = plan.steps.get(k);
+                if(step.type == Economy.CORE_UPGRADE) break;
+                for(Placement o : bp.removals(step)){
+                    Placement q = s.at(o.x, o.y);
+                    if(q != null && q.block instanceof Catalog.Drill) s.remove(q);
+                }
+                for(Placement o : bp.parts(step, state.treeFast)){
+                    if(bp.stands(o, s)) continue;
+                    if(!p.grid.usable(o.x, o.y, o.block.size)) violations.add("builds " + o + " outside of the zone or on something");
+                    s.replace(o);
+                }
+                state = bp.survey(s, state);
+            }
+            tidy(bp, s);
+            state = bp.survey(s, state);
+            Audit a = new Audit(p, s.all(), excused);
+            a.errors.addAll(violations);
+            a.compare(bp, state);
+
+            Problem n = new Problem();
+            n.cat = p.cat;
+            n.grid = p.grid;
+            n.core = p.core;
+            n.capacity = p.capacity;
+            n.stock = p.stock.clone();
+            n.otherIncome = p.otherIncome;
+            n.reserve = p.reserve;
+            n.handTile = p.handTile;
+            n.demands = new ArrayList<>(p.demands);
+            n.horizon = p.horizon;
+            n.standing = s;
+            n.lines = bp.lines(state, p.grid, true);
+            n.plannedLines = bp.lines(state, p.grid, false);
+            for(int k = 0; k < bp.drills.size(); k++) if(state.drillLevel[k] == -1) n.plannedDrills.add(bp.drills.get(k).placement(0));
+            p = n;
+            return a;
+        }
+
+        /** What the agent does with belts that are left over from earlier plans. */
+        private void tidy(Blueprint bp, Standing s){
+            Grid g = p.grid;
+            for(Placement q : new ArrayList<>(s.all())){
+                if(!(q.block instanceof Catalog.Belt)) continue;
+                int x = q.x + Dir.DX[q.rotation], y = q.y + Dir.DY[q.rotation];
+                if(bp.harmful(q.x, q.y, q.rotation, g.in(x, y) && g.accepts[g.idx(x, y)])) s.remove(q);
+            }
+        }
+    }
+}

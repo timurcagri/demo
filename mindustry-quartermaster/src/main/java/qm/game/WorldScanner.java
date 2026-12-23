@@ -16,9 +16,13 @@ import qm.model.*;
 public final class WorldScanner{
     private WorldScanner(){}
 
-    /** @param mine tells which existing buildings belong to the agent and may therefore be planned over; may be null */
-    public static Grid scan(Team team, Zone zone, CoreBuild core, Own mine){
+    /**
+     * @param mine tells which existing buildings belong to the agent and may therefore be planned over; may be null
+     * @param include area in tiles that has to be covered as well, because the agent has built there; may be null
+     */
+    public static Grid scan(Team team, Zone zone, CoreBuild core, Own mine, Rect include){
         Rect b = zone.bounds();
+        if(include != null) b = b == null ? include : b.merge(include);
         int half = (core.block.size - 1) / 2;
         int cx = core.tile.x - half, cy = core.tile.y - half, cs = core.block.size;
         int margin = 4;
@@ -46,7 +50,13 @@ public final class WorldScanner{
                 Item drop = t.drop();
                 if(drop != null) g.ore[i] = drop.id;
                 g.free[i] = isFree(team, t, mine);
-                g.emits[i] = t.build != null && (mine == null || !mine.owns(t)) && emits(t.block());
+                boolean others = t.build != null && (mine == null || !mine.owns(t));
+                g.emits[i] = others && emits(t.block());
+                g.accepts[i] = others && t.team() == team && (t.block().hasItems || t.block().acceptsItems) && !(t.block() instanceof Drill) && !(t.block() instanceof CoreBlock);
+                if(others && (t.block() instanceof Conveyor || t.block() instanceof Duct)){
+                    int fx = x + Geometry.d4x(t.build.rotation), fy = y + Geometry.d4y(t.build.rotation);
+                    if(g.in(fx, fy)) g.fed[g.idx(fx, fy)] = true;
+                }
                 g.water[i] = t.floor().liquidDrop == Liquids.water && (t.block() == Blocks.air || mine != null && mine.owns(t));
             }
         }

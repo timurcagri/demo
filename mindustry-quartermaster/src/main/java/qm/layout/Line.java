@@ -37,6 +37,17 @@ public final class Line{
         this.join = join;
     }
 
+    /** The part that begins with a tile, or null if nothing is left. */
+    public Line from(int k){
+        while(k < tiles.length && roles[k] == BRIDGE_OUT) k++;
+        if(k >= tiles.length) return null;
+        Line l = new Line(Arrays.copyOfRange(tiles, k, tiles.length), Arrays.copyOfRange(dirs, k, tiles.length), Arrays.copyOfRange(roles, k, tiles.length), join);
+        l.only = only;
+        l.demand = demand;
+        l.limit = limit;
+        return l;
+    }
+
     /** Copy with its own limits. */
     public Line copy(){
         Line l = new Line(tiles, dirs, roles, join);

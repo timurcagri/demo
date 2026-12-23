@@ -78,10 +78,18 @@ public final class Play{
             agent.pause = open ? 1e9 : Double.parseDouble(System.getProperty("qm.pause", "12"));
             agent.finish = Double.parseDouble(System.getProperty("qm.finish", "Infinity"));
             Catalog cat = CatalogReader.read(Team.sharded, Vars.state.rules);
+            String prices = System.getProperty("qm.price", "");
+            if(!prices.isEmpty()){
+                agent.fixedPrices = cat.zero();
+                Arrays.fill(agent.fixedPrices, Double.NaN);
+                for(String s : prices.split(";")) agent.fixedPrices[Vars.content.item(s.split(":")[0]).id] = Double.parseDouble(s.split(":")[1]);
+            }
             int every = Integer.getInteger("qm.every", 60);
             int[] now = {0};
+            int size = core.block.size;
             if(Boolean.getBoolean("qm.log")) agent.log = s -> System.out.printf("%7.1fs %s%n", now[0] / 60.0, s);
             Customers customers = new Customers(System.getProperty("qm.demand", ""), core, agent);
+            Events events = new Events(System.getProperty("qm.events", ""), agent, customers);
             Plan first = null;
             int from = 0;
             //the planner's objective, measured on what really happens
@@ -91,6 +99,7 @@ public final class Play{
                 agent.update();
                 Headless.tick();
                 customers.update(t);
+                events.update(t);
                 if(agent.log != null) customers.inspect(t);
                 if(first == null && agent.plan() != null){
                     from = t;
@@ -110,13 +119,15 @@ public final class Play{
                     String more;
                     if(open) more = "predicted " + Inspect.vec(cat, PlanDemo.round(first.economy(first.start).stockAt(first.seq, (t - from) / 60.0)));
                     else more = "income " + Inspect.vec(cat, agent.plan().economy(agent.plan().start).income(agent.state()));
-                    System.out.printf("%5ds done %3d open %3d plans %d/%d failed %d worth %.0f | %s | %s%n", t / 60, agent.completed, agent.remaining(), agent.adopted, agent.rebuilt, agent.failed, Prices.worth(real, first.price), Inspect.vec(cat, real), more);
+                    System.out.printf("%5ds done %3d open %3d plans %d/%d failed %d worth %.0f | %s%s | %s%n", t / 60, agent.completed, agent.remaining(), agent.adopted, agent.rebuilt, agent.failed, Prices.worth(real, first.price), Inspect.vec(cat, real), core.block.size == size ? "" : " core " + core.block.name, more);
                     if(!customers.isEmpty()) System.out.println("       " + customers.report());
                 }
             }
+            if(Boolean.getBoolean("qm.maps")) customers.maps();
             if(Boolean.getBoolean("qm.show")) PlanDemo.describe(open ? first : agent.plan());
             if(System.getProperty("qm.image") != null) LayoutDemo.render(agent.plan().bp.layout, cat, new java.io.File(System.getProperty("qm.image") + "-" + map.replace('/', '-') + ".png"));
             System.out.printf("unit: building %.1fs mining %.1fs carrying %.1fs flushed %d mined %s | thinking %.1fs%n", agent.drone().building / 60.0, agent.drone().mining / 60.0, agent.drone().carrying / 60.0, agent.flushed, Arrays.toString(Arrays.copyOf(agent.drone().mined, 10)), brain.spent);
+            if(events.outside + events.harmed > 0) System.out.println("RULES BROKEN: " + events.outside + " outside of the zone, " + events.harmed + " buildings of the player lost");
             pool.shutdownNow();
         });
     }

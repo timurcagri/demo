@@ -50,7 +50,7 @@ public final class Customer{
     /** Consumer on the tile, or null if the tile is empty or only holds a belt of the agent. */
     Building building(Agent agent){
         Building b = Vars.world.build(x, y);
-        return b == null || b.team != agent.team || agent.owned.contains(b.pos()) || b instanceof mindustry.world.blocks.ConstructBlock.ConstructBuild ? null : b;
+        return b == null || b.team != agent.team || agent.owns(b) || b instanceof mindustry.world.blocks.ConstructBlock.ConstructBuild ? null : b;
     }
 
     /** Whether the building has any use for the item. */
@@ -62,7 +62,7 @@ public final class Customer{
     }
 
     /** Items per second that the building uses when it is busy. */
-    static double appetite(Building b, Item item){
+    public static double appetite(Building b, Item item){
         Block k = b.block;
         if(k instanceof ItemTurret t){
             var bullet = t.ammoTypes.get(item);

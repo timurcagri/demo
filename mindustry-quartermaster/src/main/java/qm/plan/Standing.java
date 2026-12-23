@@ -33,6 +33,10 @@ public final class Standing implements Blueprint.Ground{
         put(p);
     }
 
+    public void remove(Placement p){
+        at.remove(g.idx(p.x, p.y), p);
+    }
+
     public Collection<Placement> all(){
         return at.values();
     }

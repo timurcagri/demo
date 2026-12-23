@@ -26,7 +26,7 @@ public final class Inspect{
                 Headless.loadMap(map, 1);
                 CoreBuild core = Team.sharded.core();
                 Catalog cat = CatalogReader.read(Team.sharded, Vars.state.rules);
-                Grid g = WorldScanner.scan(Team.sharded, around(core, 40), core, null);
+                Grid g = WorldScanner.scan(Team.sharded, around(core, 40), core, null, null);
                 int[] ore = oreTiles(g, cat);
                 double[] p = Prices.derive(cat, ore, null);
                 System.out.println("== " + map + " core " + core.block.name + " grid " + g.w + "x" + g.h);

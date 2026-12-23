@@ -124,9 +124,15 @@ public final class BlueprintBuilder{
         bp.links.addAll(supply.links);
         bp.nets = supply.nets;
         bp.problems = supply.problems;
-        for(SupplyPlanner.Link k : bp.links) for(Placement p : k.parts) if(p.block == cat.underflow) gates.add(g.idx(p.x, p.y));
+        for(SupplyPlanner.Link k : bp.links){
+            for(Placement p : k.parts){
+                if(p.block == cat.underflow) gates.add(g.idx(p.x, p.y));
+                if(p.block == cat.junction) bp.straight[g.idx(p.x, p.y)] = bp.shielded[g.idx(p.x, p.y)] = true;
+            }
+        }
         addDrills(bp);
         addGhosts(bp);
+        markStraight(bp);
         markWide(bp);
         addLineSlots(bp);
         addCoreSlots(bp, sides);
@@ -199,6 +205,22 @@ public final class BlueprintBuilder{
         }
     }
 
+    /** Finds the belts where a junction, left over from a crossing, can stay. */
+    private void markStraight(Blueprint bp){
+        Layout l = bp.layout;
+        for(int i = 0; i < bp.lineCount; i++){
+            Line ln = l.lines.get(i);
+            for(int k = 1; k < ln.length(); k++){
+                Placement p = ground.at(ln.tiles[k] % g.w, ln.tiles[k] / g.w);
+                if(p == null || p.block != cat.junction || ln.roles[k] != Line.BELT || ln.dirs[k] != ln.dirs[k - 1] || l.isCrossing(ln.tiles[k])) continue;
+                boolean fed = false;
+                for(Blueprint.Drill d : bp.drills) fed |= d.line == i && d.pos == k;
+                for(int o = 0; o < bp.lineCount; o++) fed |= bp.parent[o] == i && bp.parentPos[o] == k;
+                if(!fed) bp.straight[ln.tiles[k]] = true;
+            }
+        }
+    }
+
     private static int[] append(int[] a, int v){
         int[] r = Arrays.copyOf(a, a.length + 1);
         r[a.length] = v;
@@ -225,6 +247,13 @@ public final class BlueprintBuilder{
         for(int i = 0; i < bp.lineCount; i++){
             for(int k = 0; k < flow[i].length; k++) bp.wide[i][k] = flow[i][k] > bp.basic.capacity * 1.02;
         }
+        //a tree with a bottleneck outside of the zone cannot be upgraded
+        boolean[] stuck = new boolean[bp.treeCount];
+        for(int i = 0; i < bp.lineCount; i++){
+            int[] tiles = bp.layout.lines.get(i).tiles;
+            for(int k = 0; k < tiles.length; k++) if(bp.wide[i][k] && !g.usable(tiles[k] % g.w, tiles[k] / g.w)) stuck[bp.treeOf[i]] = true;
+        }
+        for(int i = 0; i < bp.lineCount; i++) if(stuck[bp.treeOf[i]]) Arrays.fill(bp.wide[i], false);
     }
 
     //region factories beside belts
@@ -290,6 +319,7 @@ public final class BlueprintBuilder{
     private boolean gateFits(Blueprint bp, int line, int k, Set<Long> joins){
         Line ln = bp.layout.lines.get(line);
         if(k < 1 || k >= ln.length()) return false;
+        if(bp.shielded[ln.tiles[k]] || bp.layout.mustBeQuiet(ln.tiles[k] % g.w, ln.tiles[k] / g.w)) return false;
         //two gates in a row would not pass anything on
         if(gates.contains(ln.tiles[k - 1]) || k + 1 < ln.length() && gates.contains(ln.tiles[k + 1])) return false;
         return ln.roles[k] == Line.BELT && ln.roles[k - 1] == Line.BELT && ln.dirs[k] == ln.dirs[k - 1]

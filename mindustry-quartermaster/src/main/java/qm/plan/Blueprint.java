@@ -26,6 +26,8 @@ public final class Blueprint{
     public final int treeCount;
     /** Tiles that carry more than an entry level belt can take once everything is built. */
     public final boolean[][] wide;
+    /** Belt tiles where a junction does the same, because items only pass straight on there; and those where nothing else may stand. */
+    public final boolean[] straight, shielded;
     /** Belt used at first and belt used for wide tiles; the latter may be null. */
     public final Catalog.Belt basic, fast;
 
@@ -41,6 +43,8 @@ public final class Blueprint{
     public int nets;
     /** Why no belt can lead to a demand, or null; per demand. */
     public String[] problems = {};
+    /** Buildings of the agent that have to go right away, because they are on a demand tile or would put other items into a consumer. */
+    public List<Placement> clears = List.of();
     public String variant = "";
 
     /** A drill site and the drills that can stand on it over time. */
@@ -74,6 +78,8 @@ public final class Blueprint{
         treeOf = new int[lineCount];
         below = new int[lineCount];
         wide = new boolean[lineCount][];
+        straight = new boolean[g.w * g.h];
+        shielded = new boolean[g.w * g.h];
         List<Integer> roots = new ArrayList<>();
         for(int i = 0; i < lineCount; i++){
             Line line = l.lines.get(i);
@@ -113,6 +119,7 @@ public final class Blueprint{
         if(want.block instanceof Catalog.Belt b){
             //gates and routers take the place of belts
             if(is.block == cat.underflow || is.block == cat.router) return true;
+            if(is.block == cat.junction) return g.in(want.x, want.y) && straight[g.idx(want.x, want.y)];
             return is.block instanceof Catalog.Belt c && c.nominal >= b.nominal - 1e-6 && is.rotation == want.rotation;
         }
         if(want.block instanceof Catalog.Drill d) return is.block instanceof Catalog.Drill e && e.size == d.size && (e == d || e.tier >= d.tier);
@@ -248,6 +255,44 @@ public final class Blueprint{
     /** Tiles between a position on a line and the sink, both included. */
     public int distance(int line, int pos){
         return below[line] + layout.lines.get(line).length() - pos;
+    }
+
+    /** Directions of the planned belts on each tile, one bit each. */
+    private byte[] directions;
+    /** Tiles through which items get onto dedicated belts, and tiles where such a belt would push items to. */
+    private boolean[] dedicated, front;
+
+    private void index(){
+        if(directions != null) return;
+        byte[] all = new byte[g.w * g.h];
+        dedicated = new boolean[all.length];
+        front = new boolean[all.length];
+        for(Line line : layout.lines){
+            for(int k = 0; k < line.length(); k++){
+                int t = line.tiles[k];
+                all[t] |= (byte)(1 << line.dirs[k]);
+                //junctions pass everything on, possibly to a dedicated belt behind them
+                dedicated[t] |= line.only != -1 || layout.isCrossing(t) || straight[t];
+            }
+            int t = line.tiles[line.length() - 1], d = line.dirs[line.length() - 1], x = t % g.w + Dir.DX[d], y = t / g.w + Dir.DY[d];
+            if(line.join == Line.DEMAND && g.in(x, y)) front[g.idx(x, y)] = true;
+        }
+        for(SupplyPlanner.Link k : links) for(Placement p : k.parts) if(p.block == cat.sorter || p.block == cat.router) dedicated[g.idx(p.x, p.y)] = true;
+        directions = all;
+    }
+
+    /**
+     * Whether a conveyor that stands on a tile is left over from an earlier plan and does harm now: because it leads into a building
+     * of the player or into a belt that is dedicated to one item, or because it takes items away from the end of such a belt.
+     *
+     * @param foreign whether it leads into a building of the player that takes items
+     */
+    public boolean harmful(int x, int y, int rotation, boolean foreign){
+        index();
+        if(g.in(x, y) && (directions[g.idx(x, y)] >> rotation & 1) != 0) return false;
+        if(foreign || g.in(x, y) && front[g.idx(x, y)]) return true;
+        int nx = x + Dir.DX[rotation], ny = y + Dir.DY[rotation];
+        return g.in(nx, ny) && dedicated[g.idx(nx, ny)];
     }
 
     /** Everything that a step needs, in the order in which it should be built. Parts that already stand are included. */

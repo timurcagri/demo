@@ -122,6 +122,12 @@ public final class Scheduler{
             r.constructed = Math.max(r.constructed, c.bestValue);
             chains.add(c);
         }
+        if(chains.isEmpty()){
+            //there is nothing to build
+            Chain c = new Chain();
+            c.start(new int[0]);
+            chains.add(c);
+        }
         Comparator<Chain> order = Comparator.comparingDouble(c -> -c.bestValue);
         if(eco.tokens > 0){
             //half of the time to find out which start is promising, the rest for the most promising ones

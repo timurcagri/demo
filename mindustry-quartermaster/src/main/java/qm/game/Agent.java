@@ -1,14 +1,17 @@
 package qm.game;
 
+import arc.func.*;
 import arc.math.geom.*;
 import arc.struct.*;
 import mindustry.*;
 import mindustry.content.*;
 import mindustry.entities.units.*;
 import mindustry.game.*;
+import mindustry.game.EventType.*;
 import mindustry.gen.*;
 import mindustry.type.*;
 import mindustry.world.*;
+import mindustry.world.blocks.ConstructBlock.*;
 import mindustry.world.blocks.distribution.*;
 import mindustry.world.blocks.storage.*;
 import mindustry.world.blocks.storage.CoreBlock.*;
@@ -28,8 +31,8 @@ public final class Agent{
     public final Zone zone;
     /** Tiles that the player wants to be supplied; call {@link #changed} after changing the list. */
     public final List<Customer> customers = new ArrayList<>();
-    /** World positions of buildings that the agent has built. */
-    public final IntSet owned = new IntSet();
+    /** Buildings of the agent: position and block. What someone else has replaced since does not belong to it any more. */
+    private final IntIntMap owned = new IntIntMap();
 
     /** Seconds that the planner looks ahead, and the time at which the result counts if the game is going to end. */
     public double horizon = 600, finish = Double.POSITIVE_INFINITY;
@@ -59,7 +62,8 @@ public final class Agent{
     private int wantedItem = -1;
     private long tick, thinkAt;
     private int thoughts;
-    private boolean rebuild;
+    /** Whether a new ground plan is needed, and whether the present one has been made in a hurry. */
+    private boolean rebuild, hasty;
     private double[] income;
     /** Tiles where building failed, with the tick until which they are avoided. */
     private final IntIntMap avoid = new IntIntMap();
@@ -112,6 +116,62 @@ public final class Agent{
         this.zone = zone;
         this.brain = brain;
         this.strategy = strategy;
+        arc.Events.on(BlockBuildBeginEvent.class, begun);
+        arc.Events.on(BlockBuildEndEvent.class, ended);
+    }
+
+    /** Has to be called when the agent is not needed any more. */
+    public void dispose(){
+        arc.Events.remove(BlockBuildBeginEvent.class, begun);
+        arc.Events.remove(BlockBuildEndEvent.class, ended);
+        if(unit != null && unit.isValid()) Call.unitDespawn(unit);
+    }
+
+    private final Cons<BlockBuildBeginEvent> begun = this::begun;
+    private final Cons<BlockBuildEndEvent> ended = this::ended;
+
+    private void begun(BlockBuildBeginEvent e){
+        if(e.unit != null && e.unit == unit && !e.breaking) claim(e.tile);
+    }
+
+    private void ended(BlockBuildEndEvent e){
+        if(e.unit != null && e.unit == unit){
+            if(!e.breaking) claim(e.tile);
+        }else if(e.breaking && e.team == team && owned.remove(e.tile.pos(), -1) != -1){
+            //the player does not want the building there
+            avoid.put(e.tile.pos(), until(REJECTED));
+            changed();
+        }
+    }
+
+    private void claim(Tile t){
+        Building b = t.build;
+        if(b == null || b instanceof CoreBuild) return;
+        owned.put(b.pos(), b instanceof ConstructBuild c ? c.current.id : b.block.id);
+    }
+
+    /** Whether a building has been built by the agent. */
+    public boolean owns(Building b){
+        if(b == null || b.team != team) return false;
+        int id = owned.get(b.pos(), -1);
+        return id != -1 && id == (b instanceof ConstructBuild c ? c.current.id : b.block.id);
+    }
+
+    /** All buildings of the agent. */
+    public List<Building> buildings(){
+        List<Building> out = new ArrayList<>();
+        for(IntIntMap.Entry e : owned){
+            Building b = Vars.world.build(e.key);
+            if(b != null && b.pos() == e.key && owns(b)) out.add(b);
+        }
+        return out;
+    }
+
+    /** Seconds for which tiles are avoided after attempts to build there have failed, or after the player removed something. */
+    private static final int BLOCKED = 120, REJECTED = 600;
+
+    private int until(int seconds){
+        return (int)Math.min(Integer.MAX_VALUE, tick + 60L * seconds);
     }
 
     public Plan plan(){
@@ -146,6 +206,11 @@ public final class Agent{
     public void changed(){
         rebuild = true;
         thinkAt = 0;
+        //nothing is built until there is a plan for the new situation, which might not have any use for it
+        queue.clear();
+        active.clear();
+        dirty.clear();
+        if(unit != null) unit.clearBuilding();
     }
 
     /** One line about what is going on, for troubleshooting. */
@@ -178,13 +243,18 @@ public final class Agent{
         }
 
         Plan next = brain.poll();
-        if(next != null) adopt(next);
+        if(next != null){
+            //what has been planned for a situation that does not exist any more is of no use
+            if(rebuild) thinkAt = 0;
+            else adopt(next);
+        }
         if(tick % 15 == 0) for(Customer c : customers) if(c.watch(this, unit, 0.25)) changed();
         if(!brain.busy() && tick >= thinkAt) think(core);
 
         execute(core);
         if(drone.idle() && plan != null) serve(core);
         if(tick % 30 == 0) flush();
+        if(tick % 60 == 0) tidy();
     }
 
     private void spawn(CoreBuild core){
@@ -218,9 +288,10 @@ public final class Agent{
         if(!fresh) for(Task t : queue) if(t.works != works) return;
 
         Planner.Request q = new Planner.Request();
-        //nothing much has been built after the first plan, which had to be made in a hurry; so look again soon
-        q.rebuild = fresh || adopted == 1 || thoughts % rebuildEvery == 0;
-        double budget = plan == null ? firstBudget : q.rebuild ? rebuildBudget : refineBudget;
+        //plans for a new situation are made in a hurry; so the ground plan is questioned again soon
+        q.rebuild = fresh || hasty || thoughts % rebuildEvery == 0;
+        double budget = fresh ? firstBudget : q.rebuild ? rebuildBudget : refineBudget;
+        hasty = fresh;
         q.millis = (long)(budget * 1000);
         Problem p = observe(core);
         q.problem = p;
@@ -244,7 +315,7 @@ public final class Agent{
             quota = fresh ? 0 : ahead.count - active.size();
             p.stock = ahead.state.stock;
             for(int k = 0; k < p.stock.length; k++) p.stock[k] = Math.max(p.stock[k], -50);
-            p.standing = Works.standing(cat, p.grid, team, this::owns);
+            p.standing = Works.standing(cat, p.grid, team, t -> owns(t.build));
             int dx = plan.bp.g.offX - p.grid.offX, dy = plan.bp.g.offY - p.grid.offY;
             for(int k = 0; k < ahead.count; k++) for(Placement o : plan.bp.parts(line.get(k), ahead.state.treeFast)) p.standing.replace(o.shift(dx, dy));
             p.lines = plan.bp.lines(ahead.state, p.grid, true);
@@ -271,15 +342,17 @@ public final class Agent{
         brain.submit(() -> strategy.plan(q));
     }
 
-    private boolean owns(Tile t){
-        return t.build != null && owned.contains(t.build.pos());
-    }
-
     /** Copies the current situation. */
     public Problem observe(CoreBuild core){
         Problem p = new Problem();
         p.cat = cat;
-        p.grid = WorldScanner.scan(team, zone, core, this::owns);
+        Rect built = null;
+        for(Building b : buildings()){
+            int o = (b.block.size - 1) / 2;
+            Rect r = new Rect(b.tile.x - o, b.tile.y - o, b.block.size, b.block.size);
+            built = built == null ? r : built.merge(r);
+        }
+        p.grid = WorldScanner.scan(team, zone, core, t -> owns(t.build), built);
         for(IntIntMap.Entry e : avoid){
             int x = Point2.x(e.key) - p.grid.offX, y = Point2.y(e.key) - p.grid.offY;
             if(e.value > tick && p.grid.in(x, y)) p.grid.free[p.grid.idx(x, y)] = false;
@@ -326,7 +399,7 @@ public final class Agent{
         for(Economy.Step s : p.steps) queue.add(new Task(works, s));
         measure();
         adopted++;
-        thinkAt = pause > 1e6 ? Long.MAX_VALUE : tick + (long)((adopted == 1 ? 0.5 : pause) * 60);
+        thinkAt = pause > 1e6 ? Long.MAX_VALUE : tick + (long)((hasty ? 0.5 : pause) * 60);
     }
 
     //endregion
@@ -380,6 +453,10 @@ public final class Agent{
             queue.removeFirst();
             if(quota != Integer.MAX_VALUE) quota--;
             t.parts = parts;
+            if(!possible(t)){
+                abandon(t);
+                return;
+            }
             t.removals = t.works.bp.removals(t.step);
             active.add(t);
             issue(core, t);
@@ -393,14 +470,31 @@ public final class Agent{
                 continue;
             }
             if(t.issued != 0 && (tick - t.issued < 60 || pending(core, t))) continue;
-            if(++t.attempts > 4){
-                active.remove(k--);
+            if(++t.attempts > 4 || !possible(t)){
                 abandon(t);
-                continue;
+                return;
             }
             issue(core, t);
         }
         mine(need == null ? best(stock, core.storageCapacity) : bottleneck(need));
+    }
+
+    /** Whether everything that is missing can be built inside of the zone and without touching buildings of others. */
+    private boolean possible(Task t){
+        for(Placement p : t.works.missing(t.parts)) if(!possible(t.works, p)) return false;
+        return true;
+    }
+
+    private boolean possible(Works w, Placement p){
+        Tile o = w.origin(p);
+        int x0 = o.x - p.block.origin(), y0 = o.y - p.block.origin();
+        for(int y = y0; y < y0 + p.block.size; y++){
+            for(int x = x0; x < x0 + p.block.size; x++){
+                Building b = Vars.world.build(x, y);
+                if(!zone.get(x, y) || b != null && !owns(b)) return false;
+            }
+        }
+        return true;
     }
 
     /** Updates what the model says about the present state. */
@@ -446,7 +540,7 @@ public final class Agent{
     /** Whether something of the agent is in the way of the task and going to be taken down. */
     private boolean demolishing(Task t){
         for(Placement p : t.works.missing(t.parts)){
-            for(Building b : t.works.obstacles(p)) if(owned.contains(b.pos()) && ordered(b.tile, true)) return true;
+            for(Building b : t.works.obstacles(p)) if(owns(b) && ordered(b.tile, true)) return true;
         }
         return false;
     }
@@ -477,7 +571,6 @@ public final class Agent{
                 continue;
             }
             unit.addBuild(o, false);
-            owned.add(Point2.pack(o.x, o.y));
             dirty.remove(k);
         }
         Grid g = plan.bp.g;
@@ -486,7 +579,7 @@ public final class Agent{
             if(line.only == -1) continue;
             for(int k = state.lineBuilt[l]; k < line.length(); k++){
                 Building b = Vars.world.build(line.tiles[k] % g.w + g.offX, line.tiles[k] / g.w + g.offY);
-                if(!(b instanceof Conveyor.ConveyorBuild c) || !owned.contains(b.pos())) continue;
+                if(!(b instanceof Conveyor.ConveyorBuild c) || !owns(b)) continue;
                 boolean foreign = false;
                 for(int i = 0; i < c.len; i++) foreign |= c.ids[i].id != line.only;
                 if(!foreign || ordered(b.tile, true)) continue;
@@ -495,6 +588,39 @@ public final class Agent{
                 flushed++;
             }
         }
+    }
+
+    /** Takes down what is left of earlier plans where it does harm, and buildings that have been begun but are not wanted any more. */
+    private void tidy(){
+        if(plan == null || rebuild) return;
+        for(Placement c : works.bp.clears){
+            Building b = works.origin(c).build;
+            if(owns(b) && b.block == CatalogReader.block(c.block)) demolish(b);
+        }
+        for(Building b : buildings()){
+            if(!zone.get(b.tile.x, b.tile.y)) continue;
+            if(b instanceof ConstructBuild){
+                if(!ordered(b.tile, false) && !wanted(b.tile)) demolish(b);
+            }else if(b instanceof Conveyor.ConveyorBuild c && !(c.next instanceof CoreBuild)){
+                Grid g = works.bp.g;
+                if(works.bp.harmful(b.tile.x - g.offX, b.tile.y - g.offY, c.rotation, c.next != null && !owns(c.next))) demolish(b);
+            }
+        }
+    }
+
+    private void demolish(Building b){
+        if(ordered(b.tile, true)) return;
+        if(log != null) log.accept("takes down " + b.block.name + " at " + b.tile.x + "," + b.tile.y);
+        unit.addBuild(new BuildPlan(b.tile.x, b.tile.y), false);
+    }
+
+    /** Whether a task in progress builds something on the tile. */
+    private boolean wanted(Tile t){
+        for(Task a : active){
+            if(a.step.type == Economy.CORE_UPGRADE) return true;
+            for(Placement p : a.parts) if(a.works.origin(p) == t) return true;
+        }
+        return false;
     }
 
     /** Belts that have been taken down to get rid of what was on them. */
@@ -510,12 +636,12 @@ public final class Agent{
         t.waiting = false;
         for(Placement p : t.removals){
             Building b = t.works.origin(p).build;
-            if(b != null && owned.contains(b.pos()) && b.block instanceof mindustry.world.blocks.production.Drill) unit.addBuild(new BuildPlan(b.tile.x, b.tile.y));
+            if(owns(b) && b.block instanceof mindustry.world.blocks.production.Drill) unit.addBuild(new BuildPlan(b.tile.x, b.tile.y));
         }
         for(Placement p : t.works.missing(t.parts)){
             boolean blocked = false;
             for(Building b : t.works.obstacles(p)){
-                if(!owned.contains(b.pos())) continue;
+                if(!owns(b)) continue;
                 if(!ordered(b.tile, true)) unit.addBuild(new BuildPlan(b.tile.x, b.tile.y));
                 blocked = true;
             }
@@ -524,9 +650,7 @@ public final class Agent{
                 t.waiting = true;
                 continue;
             }
-            BuildPlan o = t.works.order(p);
-            unit.addBuild(o);
-            owned.add(Point2.pack(o.x, o.y));
+            unit.addBuild(t.works.order(p));
         }
     }
 
@@ -537,15 +661,15 @@ public final class Agent{
             StringBuilder sb = new StringBuilder("gave up on ").append(Economy.typeName(t.step.type)).append(':');
             if(t.parts != null) for(Placement p : t.works.missing(t.parts)){
                 Tile o = t.works.origin(p);
-                sb.append(' ').append(p.block.name).append('@').append(o.x).append(',').append(o.y).append(" r").append(p.rotation).append(" (there: ").append(o.block().name).append(o.build == null ? "" : " r" + o.build.rotation + (owned.contains(o.build.pos()) ? " mine" : " foreign")).append(')');
+                sb.append(' ').append(p.block.name).append('@').append(o.x).append(',').append(o.y).append(" r").append(p.rotation).append(" (there: ").append(o.block().name).append(o.build == null ? "" : " r" + o.build.rotation + (owns(o.build) ? " mine" : " foreign")).append(')');
             }
             log.accept(sb.toString());
         }
         if(t.parts != null){
+            boolean known = !possible(t);
             for(Placement p : t.works.missing(t.parts)){
                 Tile o = t.works.origin(p);
-                unit.removeBuild(o.x, o.y, false);
-                avoid.put(Point2.pack(o.x, o.y), (int)Math.min(Integer.MAX_VALUE, tick + 60 * 120));
+                if(!known || !possible(t.works, p)) avoid.put(Point2.pack(o.x, o.y), until(BLOCKED));
             }
         }
         changed();

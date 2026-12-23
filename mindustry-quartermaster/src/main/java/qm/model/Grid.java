@@ -16,6 +16,10 @@ public final class Grid{
     public final boolean[] water;
     /** Tiles of buildings of the player that hand items to whatever is beside them. */
     public final boolean[] emits;
+    /** Tiles of buildings of the player that take items from whatever is beside them. */
+    public final boolean[] accepts;
+    /** Tiles that a conveyor of the player leads to. */
+    public final boolean[] fed;
     /** Lower left corner and size of the core. */
     public int coreX, coreY, coreSize;
 
@@ -30,6 +34,8 @@ public final class Grid{
         zone = new boolean[w * h];
         water = new boolean[w * h];
         emits = new boolean[w * h];
+        accepts = new boolean[w * h];
+        fed = new boolean[w * h];
     }
 
     public int idx(int x, int y){
@@ -46,6 +52,11 @@ public final class Grid{
 
     public boolean isCore(int x, int y){
         return x >= coreX && y >= coreY && x < coreX + coreSize && y < coreY + coreSize;
+    }
+
+    /** Whether a building of the player that takes items touches the tile. */
+    public boolean besideAcceptor(int x, int y){
+        return x > 0 && accepts[idx(x - 1, y)] || x < w - 1 && accepts[idx(x + 1, y)] || y > 0 && accepts[idx(x, y - 1)] || y < h - 1 && accepts[idx(x, y + 1)];
     }
 
     /** Footprint check for a square block with its lower left corner at (x, y). */

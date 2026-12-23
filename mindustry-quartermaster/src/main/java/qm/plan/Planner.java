@@ -88,12 +88,16 @@ public final class Planner{
         Tech tech = new Tech(cat, ore, p.stock, null, p.core.unit);
 
         if(p.standing == null) p.standing = new Standing(p.grid);
+        List<Placement> clears = vacate(p, tech), leftovers = withdraw(p);
         Set<Integer> sizes = new HashSet<>(Set.of(2));
         for(Placement q : p.standing.all()) if(q.block instanceof Catalog.Drill) sizes.add(q.block.size);
         List<Catalog.Drill> allowed = new ArrayList<>();
         for(Catalog.Drill d : cat.drills) if(sizes.contains(d.size) && tech.affordable(d, p.stock)) allowed.add(d);
         if(allowed.isEmpty()) return null;
-        Sites sites = new Sites(p.grid, cat, allowed);
+        Sites sites = new Sites(p.grid, cat, allowed, (x, y, size) -> {
+            Placement q = p.standing.at(x, y);
+            return q != null && q.block instanceof Catalog.Drill && q.block.size == size;
+        });
         Catalog.Core next = nextCore(p, tech);
         Layout base = inherit(p, next, sites);
 
@@ -142,6 +146,9 @@ public final class Planner{
             if(q != null && (best == null || q.value > best.value)) best = q;
         }
         if(best == null) return null;
+        //where the new plan uses a tile it replaces what is there anyway
+        for(Placement q : leftovers) if(best.bp.layout.occ[p.grid.idx(q.x, q.y)] <= Layout.FREE) clears.add(q);
+        best.bp.clears = clears;
         long left = Math.max(100, begin + millis - System.currentTimeMillis());
         return polish(best, best.start, best.seq, left);
     }
@@ -238,11 +245,89 @@ public final class Planner{
         return (c.size - 1) / 2 - (g.coreSize - 1) / 2;
     }
 
+    /**
+     * Makes the player's demands possible: what the agent has built on a demand tile, or beside a consumer that would get other
+     * items from it, is given up. Returns what has to be taken down for that.
+     */
+    private static List<Placement> vacate(Problem p, Tech tech){
+        List<Placement> out = new ArrayList<>();
+        Grid g = p.grid;
+        int[] ground = new int[2];
+        for(Demand d : p.demands){
+            boolean tile = d.size == 0;
+            if(tile && !SupplyPlanner.available(p, tech, d.item)) continue;
+            for(Placement q : new ArrayList<>(p.standing.all())){
+                boolean belt = q.block instanceof Catalog.Belt || q.block == p.cat.junction;
+                if(tile){
+                    if(belt || d.x < q.x || d.y < q.y || d.x >= q.x + q.block.size || d.y >= q.y + q.block.size) continue;
+                }else{
+                    //edge to edge
+                    boolean x = q.x < d.bx + d.size && d.bx < q.x + q.block.size, y = q.y < d.by + d.size && d.by < q.y + q.block.size;
+                    boolean touches = x && (q.y + q.block.size == d.by || d.by + d.size == q.y) || y && (q.x + q.block.size == d.bx || d.bx + d.size == q.x);
+                    if(belt || !touches) continue;
+                    if(q.block instanceof Catalog.Drill c && (!Sites.dominant(g, p.cat, c, q.x, q.y, ground) || ground[0] == d.item)) continue;
+                    if(q.block instanceof Catalog.Crafter c && c.out[d.item] > 0) continue;
+                    if(q.configKind == Placement.ITEM && q.configA == d.item || q.block instanceof Catalog.Generator || q.configKind == Placement.LINK) continue;
+                }
+                p.standing.remove(q);
+                out.add(q);
+                if(q.block == p.cat.bridge) cut(p, g.idx(q.x, q.y));
+            }
+            if(tile && g.in(d.x, d.y)) cut(p, g.idx(d.x, d.y));
+        }
+        return out;
+    }
+
+    /** Gives up the belts that led to demands which do not exist any more, and what fed them. Returns what can be taken down. */
+    private static List<Placement> withdraw(Problem p){
+        List<Placement> out = new ArrayList<>();
+        Grid g = p.grid;
+        List<Line> old = new ArrayList<>();
+        for(Line l : p.lines) if(l.demand != -1 && !SupplyPlanner.valid(p, l)) old.add(l);
+        p.lines.removeAll(old);
+        Set<Integer> used = new HashSet<>();
+        for(Line l : p.lines) for(int t : l.tiles) used.add(t);
+        for(Line l : old){
+            for(int t : l.tiles){
+                Placement q = p.standing.at(t % g.w, t / g.w);
+                if(q == null || q.block.size > 1 || used.contains(t)) continue;
+                p.standing.remove(q);
+                out.add(q);
+            }
+        }
+        for(Placement q : new ArrayList<>(p.standing.all())){
+            boolean needed = q.block == p.cat.router && used.contains(g.idx(q.x, q.y));
+            if(q.block == p.cat.unloader || q.block == p.cat.sorter){
+                if(q.configKind != Placement.ITEM) continue;
+                for(Line l : p.lines) if(l.only == q.configA) for(int t : l.tiles) needed |= Math.abs(t % g.w - q.x) + Math.abs(t / g.w - q.y) == 1;
+            }else if(q.block != p.cat.router) continue;
+            if(needed) continue;
+            p.standing.remove(q);
+            out.add(q);
+        }
+        return out;
+    }
+
+    /** Gives up the belts from their beginning up to a tile, except for a belt that is meant to end there. */
+    private static void cut(Problem p, int tile){
+        for(int i = p.lines.size() - 1; i >= 0; i--){
+            Line l = p.lines.get(i);
+            for(int k = 0; k < l.length(); k++){
+                if(l.tiles[k] != tile || l.join == Line.DEMAND && k == l.length() - 1) continue;
+                Line rest = l.demand != -1 ? null : l.from(k + 1);
+                if(rest == null) p.lines.remove(i);
+                else p.lines.set(i, rest);
+                break;
+            }
+        }
+    }
+
     /** Ground plan with everything that stands already and has to be kept. */
     private static Layout inherit(Problem p, Catalog.Core next, Sites sites){
         Grid g = p.grid;
         Layout l = new Layout(g, sites);
         for(int t : p.handTile) if(t != -1) l.reserve(t % g.w, t / g.w, 1);
+        for(Placement q : p.standing.all()) if(!g.usable(q.x, q.y, q.block.size)) l.keepOnly(q.x, q.y, q.block.size);
         Set<Integer> onLine = new HashSet<>();
         for(Line line : p.lines) for(int t : line.tiles) onLine.add(t);
         for(Placement q : p.standing.all()){

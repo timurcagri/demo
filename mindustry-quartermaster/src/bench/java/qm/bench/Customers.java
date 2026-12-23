@@ -14,16 +14,17 @@ import java.util.*;
 
 /**
  * Consumers for tests. The specification is a list like "graphite@10,-5:0.8;sand@-9,3:1:tile": item, position relative to the
- * core, items per second; "tile" marks an empty tile instead of putting a container there.
+ * core, items per second, and what is there: "tile" for an empty tile, or the name of a block, a container if nothing is given.
+ * Containers and belts are emptied at the given rate, turrets shoot all the time; everything else works like in the game.
  */
 final class Customers{
     private static final class One{
         Item item;
         Tile tile;
         double rate, appetite, got, asked;
-        boolean box;
+        Block block;
         Customer customer;
-        int first = -1, dirt;
+        int first = -1, dirt, before;
     }
 
     private final List<One> list = new ArrayList<>();
@@ -32,17 +33,22 @@ final class Customers{
 
     Customers(String spec, CoreBuild core, Agent agent){
         this.agent = agent;
-        for(String s : spec.split(";")){
+        for(String s : spec.split(";")) add(s, core);
+    }
+
+    void add(String spec, CoreBuild core){
+        for(String s : new String[]{spec}){
             if(s.isBlank()) continue;
             String[] a = s.split("@"), b = a[1].split(":"), c = b[0].split(",");
             One o = new One();
             o.item = Vars.content.item(a[0].trim());
             o.rate = b.length > 1 ? Double.parseDouble(b[1]) : 1;
-            o.box = b.length < 3;
+            o.block = b.length < 3 ? Blocks.container : b[2].equals("tile") ? null : Vars.content.block(b[2]);
             o.tile = Vars.world.tile(core.tile.x + Integer.parseInt(c[0]), core.tile.y + Integer.parseInt(c[1]));
-            if(o.box) o.tile.setNet(Blocks.container, Team.sharded, 0);
+            if(o.block != null && o.tile.build == null) o.tile.setNet(o.block, Team.sharded, 0);
             o.customer = new Customer(list.size() + 1, o.tile.x, o.tile.y, o.item);
             o.customer.rate = o.rate;
+            if(o.rate == 0) o.rate = Customer.appetite(o.tile.build, o.item);
             agent.customers.add(o.customer);
             list.add(o);
         }
@@ -53,7 +59,15 @@ final class Customers{
         for(One o : list){
             Building b = o.tile.build;
             o.asked += o.rate / 60;
-            if(o.box ? b == null : !(b instanceof mindustry.world.blocks.distribution.Conveyor.ConveyorBuild)) continue;
+            if(b instanceof mindustry.world.blocks.defense.turrets.ItemTurret.ItemTurretBuild k && o.block == b.block){
+                shoot(o, k, t);
+                continue;
+            }
+            if(b instanceof mindustry.world.blocks.production.GenericCrafter.GenericCrafterBuild k && o.block == b.block){
+                craft(o, k, t);
+                continue;
+            }
+            if(o.block != null ? b == null || b.block != o.block : !(b instanceof mindustry.world.blocks.distribution.Conveyor.ConveyorBuild)) continue;
             o.appetite = Math.min(o.appetite + o.rate / 60, 5);
             while(o.appetite >= 1 && b.items.has(o.item)){
                 b.removeStack(o.item, 1);
@@ -63,6 +77,38 @@ final class Customers{
             }
             for(Item i : Vars.content.items()) if(i != o.item && b.items.has(i)) o.dirt = Math.max(o.dirt, b.items.get(i));
         }
+    }
+
+    private void arrived(One o, int items, int t){
+        if(items <= 0) return;
+        o.got += items;
+        if(o.first == -1) o.first = t;
+    }
+
+    /** Uses up ammunition as if there was always something to shoot at. */
+    private void shoot(One o, mindustry.world.blocks.defense.turrets.ItemTurret.ItemTurretBuild k, int t){
+        var turret = (mindustry.world.blocks.defense.turrets.ItemTurret)k.block;
+        double worth = turret.ammoTypes.get(o.item).ammoMultiplier;
+        arrived(o, (int)Math.round((k.totalAmmo - o.before) / worth), t);
+        o.appetite = Math.min(o.appetite + o.rate / 60 * worth, 20);
+        while(o.appetite >= 1 && k.totalAmmo > 0){
+            var entry = k.ammo.peek();
+            entry.amount--;
+            k.totalAmmo--;
+            if(entry.amount <= 0) k.ammo.pop();
+            o.appetite--;
+        }
+        o.before = k.totalAmmo;
+        for(var e : k.ammo) if(((mindustry.world.blocks.defense.turrets.ItemTurret.ItemEntry)e).item != o.item) o.dirt++;
+    }
+
+    /** Counts what a factory has used, and takes its products away. */
+    private void craft(One o, mindustry.world.blocks.production.GenericCrafter.GenericCrafterBuild k, int t){
+        int now = k.items.get(o.item);
+        if(now > o.before) arrived(o, now - o.before, t);
+        o.before = now;
+        for(ItemStack s : ((mindustry.world.blocks.production.GenericCrafter)k.block).outputItems) k.items.set(s.item, 0);
+        for(Item i : Vars.content.items()) if(i != o.item && k.items.get(i) > 0) o.dirt++;
     }
 
     private boolean reported;
@@ -98,7 +144,7 @@ final class Customers{
             qm.layout.Line line = bp.layout.lines.get(l);
             if(line.only == -1) continue;
             Item want = Vars.content.item(line.only);
-            for(int k = 0; k < line.length(); k++){
+            for(int k = agent.state().lineBuilt[l]; k < line.length(); k++){
                 int x = line.tiles[k] % bp.g.w + bp.g.offX, y = line.tiles[k] / bp.g.w + bp.g.offY;
                 Building b = Vars.world.build(x, y);
                 if(!(b instanceof mindustry.world.blocks.distribution.Conveyor.ConveyorBuild c)) continue;
@@ -113,13 +159,7 @@ final class Customers{
                     sb.append(" own r").append(c.rotation);
                     System.out.println(sb);
                     System.out.println(map(x, y, 9));
-                    for(SupplyPlanner.Link link : bp.links){
-                        StringBuilder ls = new StringBuilder("link net " + link.net + " line " + link.line + " pos " + link.pos + " trunk " + link.trunk + "/" + link.trunkPos + (link.core ? " core" : ""));
-                        for(Placement p : link.parts) ls.append(' ').append(p.block.name).append('@').append(p.x + bp.g.offX).append(',').append(p.y + bp.g.offY);
-                        ls.append(" route");
-                        for(int q : bp.layout.lines.get(link.line).tiles) ls.append(' ').append(q % bp.g.w + bp.g.offX).append(',').append(q / bp.g.w + bp.g.offY);
-                        System.out.println(ls);
-                    }
+                    for(SupplyPlanner.Link link : bp.links) System.out.println(describe(bp, link));
                     return;
                 }
             }
@@ -128,6 +168,27 @@ final class Customers{
 
     boolean isEmpty(){
         return list.isEmpty();
+    }
+
+    /** Prints the surroundings of all demands. */
+    void maps(){
+        for(One o : list) System.out.println(o.item.name + " at " + o.tile.x + "," + o.tile.y + "\n" + map(o.tile.x, o.tile.y, 10));
+        if(agent.plan() == null) return;
+        Blueprint bp = agent.plan().bp;
+        for(SupplyPlanner.Outlet o : bp.outlets){
+            StringBuilder sb = new StringBuilder("outlet for demand " + bp.demands.get(o.demand).id + " net " + o.net + " built from " + agent.state().lineBuilt[o.line] + ":");
+            for(int q : bp.layout.lines.get(o.line).tiles) sb.append(' ').append(q % bp.g.w + bp.g.offX).append(',').append(q / bp.g.w + bp.g.offY);
+            System.out.println(sb);
+        }
+        for(int i = 0; i < bp.links.size(); i++) System.out.println(describe(bp, bp.links.get(i)) + (agent.state().linkDone[i] ? " DONE" : ""));
+    }
+
+    private static String describe(Blueprint bp, SupplyPlanner.Link link){
+        StringBuilder ls = new StringBuilder("link net " + link.net + " line " + link.line + " pos " + link.pos + " trunk " + link.trunk + "/" + link.trunkPos + (link.core ? " core" : ""));
+        for(Placement p : link.parts) ls.append(' ').append(p.block.name).append('@').append(p.x + bp.g.offX).append(',').append(p.y + bp.g.offY);
+        ls.append(" route");
+        for(int q : bp.layout.lines.get(link.line).tiles) ls.append(' ').append(q % bp.g.w + bp.g.offX).append(',').append(q / bp.g.w + bp.g.offY);
+        return ls.toString();
     }
 
     String report(){
