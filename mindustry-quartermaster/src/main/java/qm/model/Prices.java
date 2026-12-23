@@ -19,6 +19,8 @@ public final class Prices{
     /** Period over which capital is written off, in seconds. */
     static final double WRITE_OFF = 600;
     static final double MARGIN = 0.25;
+    /** What an item in stock is worth when nothing can be built from it: only the option to refine it later. */
+    static final double INTERMEDIATE = 0.25;
 
     private Prices(){}
 
@@ -88,6 +90,18 @@ public final class Prices{
             if(change < 1e-6) break;
         }
         return p;
+    }
+
+    /**
+     * What a unit in stock is worth to the player. Materials that nothing can be built from count for little until they have been
+     * turned into something useful, which is what makes factories attractive to the planner.
+     */
+    public static double[] stockValue(Catalog cat, double[] price, double[] fixed){
+        double[] v = price.clone();
+        for(int i = 0; i < v.length; i++){
+            if(!cat.items[i].buildable && (fixed == null || Double.isNaN(fixed[i]))) v[i] *= INTERMEDIATE;
+        }
+        return v;
     }
 
     /** Price of one unit of power per tick, sustained for one second, from the cheapest source. */

@@ -45,6 +45,12 @@ public final class Tech{
         return true;
     }
 
+    /** Whether all inputs of a factory have a source. */
+    public boolean fed(Catalog.Crafter c){
+        for(int i = 0; i < c.in.length; i++) if(c.in[i] > 0 && !renewable[i]) return false;
+        return true;
+    }
+
     private boolean power(Catalog cat, double[] stock){
         for(Catalog.Generator g : cat.generators){
             if(!affordable(g, stock)) continue;

@@ -148,6 +148,13 @@ public final class BlueprintBuilder{
 
     //region factories beside belts
 
+    /** Whether a factory can work beside a belt: everything arrives on the belt, and one small generator can power it. */
+    public static boolean fitsBeside(Catalog cat, Catalog.Crafter c){
+        if(c.power <= 0) return true;
+        for(Catalog.Generator g : cat.generators) if(g.size == 1 && g.burn > 0 && g.power >= c.power) return true;
+        return false;
+    }
+
     private void addLineSlots(Blueprint bp){
         if(cat.underflow == null || !tech.affordable(cat.underflow, stock)) return;
         Layout l = bp.layout;

@@ -32,6 +32,9 @@ public final class Layout{
     public final List<int[]> drills = new ArrayList<>();
     /** Items per second that reach a sink, per item, at the reference drill level. */
     public final double[] out;
+    /** Per line: index of the line at the end of its chain, and for those lines what they deliver per item. */
+    final IntList root = new IntList();
+    final List<double[]> delivered = new ArrayList<>();
     int belts;
     /** Tiles that must not touch emitters of other items: -1 everything allowed, otherwise the item. */
     final int[] pure;
@@ -139,7 +142,30 @@ public final class Layout{
         if(l.join == Line.CORE) next[prev] = TO_CORE;
         else if(l.join == Line.DEMAND) next[prev] = TO_DEMAND;
         else next[prev] = node(l.join);
+        boolean end = next[prev] < 0;
+        root.add(end ? id - 1 : root.get(lineOf[next[prev]] - 1));
+        delivered.add(end ? new double[out.length] : null);
         return id;
+    }
+
+    /** Minimal growable list of ints. */
+    static final class IntList{
+        private int[] a = new int[16];
+        private int size;
+
+        void add(int v){
+            if(size == a.length) a = Arrays.copyOf(a, size * 2);
+            a[size++] = v;
+        }
+
+        int get(int i){
+            return a[i];
+        }
+    }
+
+    /** Index of the line through which the items of a node leave the belts, or -1 if the node is a sink. */
+    int rootOf(int node){
+        return node < 0 ? -1 : root.get(lineOf[node] - 1);
     }
 
     /** Whether a line can be placed as it is. */
@@ -225,6 +251,7 @@ public final class Layout{
         drills.add(new int[]{s, node});
         push(node, sites.rate[s]);
         out[sites.item[s]] += sites.rate[s];
+        if(node >= 0) delivered.get(rootOf(node))[sites.item[s]] += sites.rate[s];
     }
 
     public void removeDrill(int index){
@@ -239,6 +266,7 @@ public final class Layout{
         }
         push(d[1], -sites.rate[s]);
         out[sites.item[s]] -= sites.rate[s];
+        if(d[1] >= 0) delivered.get(rootOf(d[1]))[sites.item[s]] -= sites.rate[s];
         int last = drills.size() - 1;
         drills.set(index, drills.get(last));
         drills.remove(last);

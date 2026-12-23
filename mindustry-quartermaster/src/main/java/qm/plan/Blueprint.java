@@ -108,6 +108,52 @@ public final class Blueprint{
         return below[line] + layout.lines.get(line).length() - pos;
     }
 
+    /** Everything that a step needs, in the order in which it should be built. Parts that already stand are included. */
+    public List<Placement> parts(Economy.Step s, boolean[] treeFast){
+        List<Placement> out = new ArrayList<>();
+        switch(s.type){
+            case Economy.NEW, Economy.UPGRADE -> {
+                Drill d = drills.get(s.object);
+                out.add(d.placement(s.variant));
+                if(d.power != null && d.power[s.variant] != null) out.addAll(d.power[s.variant]);
+                path(d.line, d.pos, treeFast, out);
+            }
+            case Economy.FAST_BELT -> {
+                for(int l = 0; l < lineCount; l++){
+                    if(treeOf[l] != s.object) continue;
+                    for(int k = wide[l].length - 1; k >= 0; k--) if(wide[l][k]) out.add(belt(l, k, true));
+                }
+            }
+            case Economy.LINE_FACTORY -> {
+                Slot slot = lineSlots.get(s.object);
+                path(slot.line, slot.pos, treeFast, out);
+                //gates interrupt the belt while they are being built, so they come last
+                for(int k = slot.parts[s.variant].size() - 1; k >= 0; k--) out.add(slot.parts[s.variant].get(k));
+            }
+            case Economy.CORE_FACTORY -> {
+                Slot slot = coreSlots.get(s.object);
+                out.addAll(slot.parts[s.variant]);
+                if(cat.crafters.get(s.variant).power > 0 && !s.panels && slot.generator != null) out.add(slot.generator);
+                out.addAll(slot.shared);
+            }
+            case Economy.DEMAND -> {
+                DemandLine d = demands.get(s.object);
+                out.addAll(d.parts);
+            }
+            default -> {}
+        }
+        return out;
+    }
+
+    /** Belts from a tile to the sink. */
+    private void path(int l, int p, boolean[] treeFast, List<Placement> out){
+        while(l != -1){
+            for(int k = p; k < layout.lines.get(l).length(); k++) out.add(belt(l, k, treeFast[treeOf[l]]));
+            p = parentPos[l];
+            l = parent[l];
+        }
+    }
+
     /** The block that belongs on a belt tile. */
     public Placement belt(int line, int pos, boolean upgraded){
         Line l = layout.lines.get(line);

@@ -29,6 +29,10 @@ public final class LayoutSearch{
         public double beltCost = 0.006, costRate = 0.003;
         /** Number of lines that may end in the core. */
         public int maxEntries = 99;
+        /** What can be made of items that share a belt, and of items that meet in the core; may be null. */
+        public Refinery beside, atCore;
+        /** Weight of the two: 0 when factories can only stand beside belts, towards 1 when the core can feed them. */
+        public double coreShare = 0;
         public int iterations = 400;
         public long millis = 2500;
         public long seed = 1;
@@ -63,6 +67,7 @@ public final class LayoutSearch{
         stamp = new int[g.w * g.h];
         siteCost = new double[sites.n];
         for(int s = 0; s < sites.n; s++) siteCost[s] = Prices.worth(sites.drill[s].cost, prm.price) * prm.costRate;
+        zero = new double[prm.price.length];
         tileCost = new int[g.w * g.h];
         double[] tileValue = new double[g.w * g.h];
         for(int s = 0; s < sites.n; s++){
@@ -89,7 +94,7 @@ public final class LayoutSearch{
         for(int it = 0; it < prm.iterations; it++){
             if(System.currentTimeMillis() > end) break;
             iterationsDone++;
-            double progress = it / (double)prm.iterations;
+            double progress = Math.max(it / (double)prm.iterations, 1 - (end - System.currentTimeMillis()) / (double)prm.millis);
             Layout l = copy(cur, destroy(cur, fixed));
             construct(l, 0.35);
             double sc = score(l);
@@ -113,15 +118,59 @@ public final class LayoutSearch{
         double v = -prm.beltCost * l.beltCount();
         for(int i = 0; i < l.out.length; i++) v += prm.price[i] * (Math.min(l.out[i], prm.target[i]) + prm.surplus * Math.max(0, l.out[i] - prm.target[i]));
         for(int[] d : l.drills) v -= siteCost[d[0]];
+        if(prm.beside != null){
+            double b = 0;
+            for(double[] f : l.delivered) if(f != null) b += prm.beside.value(f);
+            v += b * (1 - prm.coreShare);
+        }
+        if(prm.atCore != null) v += prm.atCore.value(l.out) * prm.coreShare;
         return v;
     }
 
-    /** Value that a drill adds to the current plan. */
+    /** Value that a drill adds to the current plan, before considering what else is on its belt. */
     private double gain(Layout l, int s){
         int it = sites.item[s];
         double r = sites.rate[s], room = Math.max(0, Math.min(r, prm.target[it] - l.out[it]));
         return prm.price[it] * (room + prm.surplus * (r - room)) - siteCost[s];
     }
+
+    //region mixtures
+
+    /** Added value of one more item per second, per tree (indexed by root line; last entry: a new tree) and item. */
+    private double[][] extra = new double[0][];
+    private double[] extraMax, extraCore;
+
+    /** Recomputes the marginal values of all items on all trees. */
+    private void valueMixtures(Layout l){
+        int n = l.out.length, m = l.lines.size();
+        if(extraMax == null){
+            extraMax = new double[n];
+            extraCore = new double[n];
+        }
+        if(extra.length < m + 1) extra = new double[m * 2 + 4][n];
+        Arrays.fill(extraMax, 0);
+        Arrays.fill(extraCore, 0);
+        if(prm.atCore != null) prm.atCore.marginal(l.out, 0.8, extraCore);
+        for(int i = 0; i <= m; i++){
+            double[] f = i < m ? l.delivered.get(i) : zero;
+            if(f == null) continue;
+            if(prm.beside == null) Arrays.fill(extra[i], 0);
+            else prm.beside.marginal(f, 0.8, extra[i]);
+            for(int k = 0; k < n; k++){
+                extra[i][k] = extra[i][k] * (1 - prm.coreShare) + extraCore[k] * prm.coreShare;
+                extraMax[k] = Math.max(extraMax[k], extra[i][k]);
+            }
+        }
+    }
+
+    private final double[] zero;
+
+    /** Added value per item per second on the tree that a node or join tile belongs to. */
+    private double extraAt(Layout l, int root, int item){
+        return extra[root == -1 ? l.lines.size() : root][item];
+    }
+
+    //endregion
 
     //region neighbourhoods
 
@@ -221,10 +270,12 @@ public final class LayoutSearch{
             sinks.core = entries < prm.maxEntries;
             sinks.minSpare = prm.capacity * 0.12;
             pf.run(l, sinks, tileCost);
+            valueMixtures(l);
             Lane lane = bestLane(l, noise);
             if(lane == null) break;
             commit(l, lane);
         }
+        valueMixtures(l);
         fill(l);
     }
 
@@ -302,12 +353,14 @@ public final class LayoutSearch{
             for(int i = 0; i < picks; i++){
                 double load = 0, value = 0;
                 int first = Integer.MAX_VALUE, last = -1, prevEnd = -1;
+                laneItems = 0;
                 for(int j = i; j < picks; j++){
                     int s = pickSite[j], sz = sites.size[s];
                     if(j > i && pickPos[j] - prevEnd > 10) break;
                     load += sites.rate[s];
                     if(load > prm.capacity * 1.02) break;
                     value += pickGain[j];
+                    addLaneItem(sites.item[s], sites.rate[s]);
                     first = Math.min(first, Math.max(from, pickPos[j] + sz - 1));
                     last = Math.max(last, Math.min(to, pickPos[j]));
                     prevEnd = Math.max(prevEnd, pickPos[j] + sz - 1);
@@ -318,6 +371,10 @@ public final class LayoutSearch{
                     int d = pf.bestDir(tile, Dir.opposite(laneDir));
                     if(d == -1 || pf.spare[tile * 4 + d] < load * 0.98) continue;
                     double net = value - prm.beltCost * ((b - a) + pf.cost[tile * 4 + d] / 10.0);
+                    if(laneItems > 0){
+                        int root = l.rootOf(pf.joinNode(l, tile, d));
+                        for(int q = 0; q < laneItems; q++) net += laneRate[q] * extraAt(l, root, laneItem[q]);
+                    }
                     if(net <= 0) continue;
                     if(best == null || net * jitter > best.net){
                         best = new Raw();
@@ -333,6 +390,22 @@ public final class LayoutSearch{
             }
             if(best != null) out.add(best);
         }
+    }
+
+    private int laneItems;
+    private final int[] laneItem = new int[32];
+    private final double[] laneRate = new double[32];
+
+    private void addLaneItem(int item, double rate){
+        if(extraMax[item] <= 0) return;
+        for(int q = 0; q < laneItems; q++){
+            if(laneItem[q] == item){
+                laneRate[q] += rate;
+                return;
+            }
+        }
+        laneItem[laneItems] = item;
+        laneRate[laneItems++] = rate;
     }
 
     /** Weighted interval scheduling: the most valuable set of non overlapping drills along one side of a run. */
@@ -357,7 +430,7 @@ public final class LayoutSearch{
                 int side = upper ? row + 1 : row - s;
                 int id = hor ? sites.siteAt(k, start, side) : sites.siteAt(k, side, start);
                 if(id == -1 || !l.siteFree(id)) continue;
-                double gn = gain(l, id);
+                double gn = gain(l, id) + sites.rate[id] * extraMax[sites.item[id]];
                 if(gn <= 0) continue;
                 if(dp[c + 1 - s] + gn > dp[c + 1] + 1e-12){
                     dp[c + 1] = dp[c + 1 - s] + gn;
@@ -413,6 +486,8 @@ public final class LayoutSearch{
             }
         }
         if(r.sites.isEmpty()) return null;
+        int root = l.rootOf(pf.joinNode(l, tile, d));
+        for(int s : r.sites) r.net += sites.rate[s] * extraAt(l, root, sites.item[s]);
         r.net -= prm.beltCost * (lane + pf.cost[tile * 4 + d] / 10.0);
         r.line = route.line();
         return r;
@@ -453,6 +528,8 @@ public final class LayoutSearch{
             for(int q = 0; q < count; q++){
                 int s = cand[(q + shift) % count];
                 if(exchange(l, s, pass)) changed = true;
+                //marginal values shift as belts fill up
+                if((q & 31) == 31 && prm.beside != null) valueMixtures(l);
             }
             if(!changed && pass > 1) break;
         }
@@ -477,12 +554,19 @@ public final class LayoutSearch{
                 conflict[conflicts++] = o;
             }
         }
-        double gn = gain(l, s);
+        double gn = gain(l, s) + sites.rate[s] * extraMax[sites.item[s]];
         if(gn <= 0) return false;
+        int node = l.attach(s, prm.capacity);
+        if(node == Layout.NONE) return false;
+        double here = extraAt(l, l.rootOf(node), sites.item[s]);
+        if(gain(l, s) + sites.rate[s] * here <= 0) return false;
         if(conflicts == 0) return place(l, s);
         if(pass == 0) return false;
-        for(int c = 0; c < conflicts; c++) lost += sites.rate[conflict[c]] * prm.price[sites.item[conflict[c]]] - siteCost[conflict[c]];
-        if(sites.rate[s] * prm.price[sites.item[s]] - siteCost[s] <= lost + 1e-9) return false;
+        for(int c = 0; c < conflicts; c++){
+            int o = conflict[c], on = l.attach(o, prm.capacity);
+            lost += sites.rate[o] * (prm.price[sites.item[o]] + (on == Layout.NONE ? 0 : extraAt(l, l.rootOf(on), sites.item[o]))) - siteCost[o];
+        }
+        if(sites.rate[s] * (prm.price[sites.item[s]] + here) - siteCost[s] <= lost + 1e-9) return false;
         int[] nodes = new int[conflicts];
         for(int c = 0; c < conflicts; c++){
             for(int i = 0; i < l.drills.size(); i++){

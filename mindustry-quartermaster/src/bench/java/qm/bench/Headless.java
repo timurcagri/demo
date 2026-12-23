@@ -98,6 +98,10 @@ public final class Headless{
         rules.waves = false;
         rules.waveTimer = false;
         rules.attackMode = false;
+        for(var t : state.teams.active){
+            rules.teams.get(t.team).buildAi = false;
+            rules.teams.get(t.team).rtsAi = false;
+        }
         state.set(State.playing);
         logic.play();
     }

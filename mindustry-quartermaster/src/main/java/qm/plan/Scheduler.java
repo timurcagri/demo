@@ -9,22 +9,97 @@ import java.util.*;
  * resource, so the search combines a constructive heuristic, run with many different weightings of the resources, with simulated
  * annealing over whole schedules. Every candidate is judged by its simulated outcome at the end of the horizon, never by its
  * immediate benefit; that is what lets the search accept sacrifices early on.
+ *
+ * <p>Several chains start from different schedules and compete in a tournament, because where a chain starts often decides which
+ * chain of technologies it discovers.
  */
 public final class Scheduler{
     public static final class Result{
         public int[] seq;
         public double value;
         public int evaluations;
-        public double constructed;
+        /** Best value of the constructive heuristic alone. */
+        public double constructed = Double.NEGATIVE_INFINITY;
+    }
+
+    /** One annealing chain. */
+    private final class Chain{
+        int[] cur = new int[cap + 1], next = new int[cap + 1];
+        int[] count = new int[eco.tokens], nextCount = new int[eco.tokens];
+        int n;
+        double value = Double.NEGATIVE_INFINITY, bestValue = Double.NEGATIVE_INFINITY;
+        int[] best = {};
+
+        void start(int[] seq){
+            n = 0;
+            Arrays.fill(count, 0);
+            for(int t : seq) if(n < cap && count[t] < eco.tMax[t]){
+                cur[n++] = t;
+                count[t]++;
+            }
+            value = evaluate(cur, n);
+            keep();
+        }
+
+        void keep(){
+            if(value > bestValue + 1e-9){
+                bestValue = value;
+                best = Arrays.copyOf(cur, n);
+            }
+        }
+
+        /** Anneals until the deadline or until the evaluations are used up; the temperature falls to zero towards the end. */
+        void anneal(double heat, int budget, long deadline){
+            int begin = evaluations;
+            long from = System.nanoTime(), until = from + Math.max(0, deadline - System.currentTimeMillis()) * 1000000L;
+            double t0 = Math.abs(bestValue) * heat, progress = 0;
+            for(int it = 0; evaluations - begin < budget; it++){
+                if((it & 7) == 0){
+                    long now = System.nanoTime();
+                    if(now >= until) break;
+                    progress = Math.max((evaluations - begin) / (double)budget, (now - from) / (double)Math.max(1, until - from));
+                }
+                System.arraycopy(cur, 0, next, 0, n);
+                System.arraycopy(count, 0, nextCount, 0, count.length);
+                int nn = move(next, n, nextCount);
+                if(nn < 0) continue;
+                double v = evaluate(next, nn), temp = t0 * (1 - progress) * (1 - progress);
+                if(v >= value || temp > 0 && rng.next() < Math.exp((v - value) / temp)){
+                    int[] h = cur;
+                    cur = next;
+                    next = h;
+                    h = count;
+                    count = nextCount;
+                    nextCount = h;
+                    n = nn;
+                    value = v;
+                    keep();
+                }
+            }
+        }
+
+        void reset(){
+            start(best);
+        }
     }
 
     private final Economy eco;
     private final Rng rng;
+    /** Longest possible schedule. */
+    private final int cap;
     private int evaluations;
 
     public Scheduler(Economy eco, long seed){
         this.eco = eco;
         rng = new Rng(seed);
+        int c = 0;
+        for(int t = 0; t < eco.tokens; t++) c += eco.tMax[t];
+        cap = c;
+    }
+
+    private double evaluate(int[] seq, int n){
+        evaluations++;
+        return eco.simulate(seq, n, null);
     }
 
     /**
@@ -32,82 +107,75 @@ public final class Scheduler{
      * @param budget number of simulations; the search also stops at the deadline
      */
     public Result optimize(int[] hint, int budget, long deadline){
-        int cap = 0;
-        for(int c = 0; c < eco.tokens; c++) cap += eco.tMax[c];
-        Result best = new Result();
-        best.value = Double.NEGATIVE_INFINITY;
-        if(hint != null) offer(best, hint);
-
-        //construction with varying weights, first at random and then around the best weights found
-        double[] w = new double[eco.m], bw = null;
-        int tries = Math.max(6, Math.min(40, budget / 60));
-        for(int k = 0; k < tries && System.currentTimeMillis() < deadline; k++){
-            for(int i = 0; i < w.length; i++){
-                if(k == 0) w[i] = 1;
-                else if(k < tries / 2 || bw == null) w[i] = Math.exp(rng.range(-1.2, 1.2));
-                else w[i] = bw[i] * Math.exp(rng.range(-0.5, 0.5));
-            }
-            int[] seq = eco.construct(w, cap);
-            evaluations += 10;
-            if(offer(best, seq)) bw = w.clone();
+        long begin = System.currentTimeMillis(), total = Math.max(1, deadline - begin);
+        Result r = new Result();
+        List<Chain> chains = new ArrayList<>();
+        if(hint != null){
+            Chain c = new Chain();
+            c.start(hint);
+            chains.add(c);
         }
-        best.constructed = best.value;
-        anneal(best, cap, budget, deadline);
-        best.evaluations = evaluations;
-        return best;
-    }
-
-    private boolean offer(Result best, int[] seq){
-        double v = eco.simulate(seq, seq.length, null);
-        evaluations++;
-        if(v <= best.value) return false;
-        best.value = v;
-        best.seq = seq.clone();
-        return true;
-    }
-
-    private void anneal(Result best, int cap, int budget, long deadline){
-        int[] cur = new int[cap + 1], next = new int[cap + 1], count = new int[eco.tokens], nextCount = new int[eco.tokens];
-        int n = best.seq.length;
-        System.arraycopy(best.seq, 0, cur, 0, n);
-        for(int i = 0; i < n; i++) count[cur[i]]++;
-        double value = best.value;
-        double t0 = Math.abs(best.value) * 0.004;
-        int begin = evaluations;
-        long startTime = System.currentTimeMillis();
-        while(evaluations < budget){
-            double byBudget = (evaluations - begin) / (double)Math.max(1, budget - begin);
-            if((evaluations & 7) == 0 && System.currentTimeMillis() >= deadline) break;
-            double byTime = (System.currentTimeMillis() - startTime) / (double)Math.max(1, deadline - startTime);
-            double progress = Math.max(byBudget, byTime);
-            System.arraycopy(cur, 0, next, 0, n);
-            System.arraycopy(count, 0, nextCount, 0, count.length);
-            int nn = move(next, n, nextCount, cap);
-            if(nn < 0) continue;
-            double v = eco.simulate(next, nn, null);
-            evaluations++;
-            double temp = t0 * (1 - progress) * (1 - progress);
-            if(v >= value || temp > 0 && rng.next() < Math.exp((v - value) / temp)){
-                int[] h = cur;
-                cur = next;
-                next = h;
-                h = count;
-                count = nextCount;
-                nextCount = h;
-                n = nn;
-                value = v;
-                if(v > best.value + 1e-9){
-                    best.value = v;
-                    best.seq = Arrays.copyOf(cur, n);
+        int starts = hint == null ? 6 : 2;
+        for(int k = 0; k < starts && eco.tokens > 0; k++){
+            Chain c = new Chain();
+            construct(c, 5, k == 0 && hint == null, begin + total * (k + 1) / (starts * 4));
+            r.constructed = Math.max(r.constructed, c.bestValue);
+            chains.add(c);
+        }
+        Comparator<Chain> order = Comparator.comparingDouble(c -> -c.bestValue);
+        if(eco.tokens > 0){
+            //half of the time to find out which start is promising, the rest for the most promising ones
+            long now = System.currentTimeMillis(), left = Math.max(0, deadline - now);
+            int spent = evaluations, open = Math.max(0, budget - spent);
+            double[] share = {0.45, 0.25, 0.3}, heat = {0.004, 0.003, 0.002};
+            for(int round = 0; round < 3; round++){
+                chains.sort(order);
+                int alive = round == 0 ? chains.size() : round == 1 ? Math.min(2, chains.size()) : 1;
+                double before = 0;
+                for(int q = 0; q < round; q++) before += share[q];
+                for(int k = 0; k < alive; k++){
+                    if(round > 0) chains.get(k).reset();
+                    long end = now + (long)(left * (before + share[round] * (k + 1) / alive));
+                    chains.get(k).anneal(heat[round], Math.max(1, (int)(open * share[round] / alive)), end);
                 }
             }
         }
+        chains.sort(order);
+        r.seq = chains.get(0).best;
+        r.value = chains.get(0).bestValue;
+        r.evaluations = evaluations;
+        return r;
     }
 
+    /** Starts a chain with the best of several constructed schedules: first from random weights, then around the best weights. */
+    private void construct(Chain c, int tries, boolean plain, long deadline){
+        double[] w = new double[eco.m], bw = null;
+        double best = Double.NEGATIVE_INFINITY;
+        int[] seq = {};
+        for(int k = 0; k < tries; k++){
+            for(int i = 0; i < w.length; i++){
+                if(k == 0 && plain) w[i] = 1;
+                else if(k < tries / 2 + 1 || bw == null) w[i] = Math.exp(rng.range(-1.4, 1.4));
+                else w[i] = bw[i] * Math.exp(rng.range(-0.5, 0.5));
+            }
+            int[] q = eco.construct(w, cap);
+            double v = evaluate(q, q.length);
+            if(v > best){
+                best = v;
+                seq = q;
+                bw = w.clone();
+            }
+            if(System.currentTimeMillis() > deadline) break;
+        }
+        c.start(seq);
+    }
+
+    //region moves
+
     /** Applies a random change to the schedule; returns the new length or -1 if nothing changed. */
-    private int move(int[] seq, int n, int[] count, int cap){
+    private int move(int[] seq, int n, int[] count){
         double r = rng.next();
-        if(r < 0.45 && n > 1){
+        if(r < 0.40 && n > 1){
             //move a run of equal steps, or a part of it, to another place
             int i = rng.nextInt(n), len = 1;
             if(rng.next() < 0.6) while(i + len < n && seq[i + len] == seq[i] && len < 24) len++;
@@ -121,7 +189,7 @@ public final class Scheduler{
             for(int k = 0; k < len; k++) seq[j + k] = token;
             return n;
         }
-        if(r < 0.6 && n > 1){
+        if(r < 0.53 && n > 1){
             int i = rng.nextInt(n), j = rng.nextInt(n);
             if(seq[i] == seq[j]) return -1;
             int h = seq[i];
@@ -129,7 +197,16 @@ public final class Scheduler{
             seq[j] = h;
             return n;
         }
-        if(r < 0.88){
+        if(r < 0.58 && n > 1){
+            //replace a step by another one of the same kind, for example a better drill
+            int i = rng.nextInt(n), token = rng.nextInt(eco.tokens);
+            if(token == seq[i] || count[token] >= eco.tMax[token]) return -1;
+            count[seq[i]]--;
+            count[token]++;
+            seq[i] = token;
+            return n;
+        }
+        if(r < 0.78){
             //add steps that are not used yet
             int token = rng.nextInt(eco.tokens), room = Math.min(eco.tMax[token] - count[token], cap - n);
             if(room <= 0) return -1;
@@ -139,6 +216,7 @@ public final class Scheduler{
             count[token] += len;
             return n + len;
         }
+        if(r < 0.88 && eco.factoryTokens.length > 0) return bundle(seq, n, count);
         if(n > 1){
             int i = rng.nextInt(n), len = 1;
             if(rng.next() < 0.3) while(i + len < n && seq[i + len] == seq[i] && len < 12) len++;
@@ -148,4 +226,58 @@ public final class Scheduler{
         }
         return -1;
     }
+
+    private final int[] want = new int[64];
+
+    /**
+     * Inserts a factory together with things that it depends on: producers of its ingredients and of materials that it is made of.
+     * Single insertions would hardly ever get there, because each part of such a chain is a loss without the others.
+     */
+    private int bundle(int[] seq, int n, int[] count){
+        int f = eco.factoryTokens[rng.nextInt(eco.factoryTokens.length)], j = rng.nextInt(n + 1), w = 0;
+        want[w++] = f;
+        //later entries end up in front of earlier ones, so a chain of prerequisites can be followed from back to front
+        for(int q = 0; q < w && w < 40; q++){
+            int t = want[q];
+            for(int i : eco.needs[t]){
+                boolean material = i < 0;
+                int it = material ? -i - 1 : i;
+                int[] producers = eco.producers(it, t, !material);
+                if(producers.length == 0) continue;
+                if(material){
+                    //materials: one source is enough, unless the schedule already has one before this point
+                    boolean known = false;
+                    for(int k = 0; k < j && !known; k++) known = eco.produces[seq[k]][it];
+                    if(known && rng.next() < 0.7) continue;
+                }
+                int k = material ? 1 + rng.nextInt(2) : rng.nextInt(6);
+                int p = producers[rng.nextInt(producers.length)];
+                while(k-- > 0 && w < 40){
+                    want[w++] = p;
+                    if(rng.next() < 0.3) p = producers[rng.nextInt(producers.length)];
+                }
+            }
+            if(rng.next() < 0.15) break;
+        }
+        boolean changed = false;
+        for(int q = 0; q < w; q++){
+            int t = want[q], at = -1;
+            //bring a later occurrence forward, or add a new one
+            for(int k = j; k < n && at == -1; k++) if(seq[k] == t) at = k;
+            if(at != -1 && (count[t] >= eco.tMax[t] || rng.next() < 0.5)){
+                System.arraycopy(seq, j, seq, j + 1, at - j);
+                seq[j] = t;
+                changed |= at != j;
+            }else if(count[t] < eco.tMax[t] && n < cap){
+                System.arraycopy(seq, j, seq, j + 1, n - j);
+                seq[j] = t;
+                count[t]++;
+                n++;
+                changed = true;
+            }
+        }
+        return changed ? n : -1;
+    }
+
+    //endregion
 }

@@ -184,6 +184,12 @@ public final class PathFinder{
         pending++;
     }
 
+    /** Node of the line that the cheapest route from a state ends in, or -1 when it ends in the core. */
+    int joinNode(Layout l, int tile, int d){
+        int t = joinTile[tile * 4 + d];
+        return t < 0 ? -1 : l.node(t);
+    }
+
     /** Output direction with the cheapest route from a tile, not leading back in direction {@code notTo}; -1 if there is none. */
     public int bestDir(int tile, int notTo){
         int best = -1;
