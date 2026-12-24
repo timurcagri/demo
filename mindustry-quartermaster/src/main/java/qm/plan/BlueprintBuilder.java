@@ -121,7 +121,7 @@ public final class BlueprintBuilder{
         this.ground = ground;
         panels = new PanelPlanner(l, panel, ground);
         gates.clear();
-        Catalog.Belt basic = cat.belts.get(0), fast = null;
+        Catalog.Belt basic = cat.belt(), fast = null;
         if(fastBelts){
             for(Catalog.Belt b : cat.belts) if(b.capacity > basic.capacity && tech.affordable(b, stock) && fast == null) fast = b;
         }
@@ -416,7 +416,7 @@ public final class BlueprintBuilder{
     List<int[]> places(Layout l, int line, Catalog.Crafter c, boolean[] items, List<SupplyPlanner.Link> links, Standing ground){
         this.ground = ground;
         gates.clear();
-        Blueprint bp = new Blueprint(l, cat, cat.belts.get(0), null, null);
+        Blueprint bp = new Blueprint(l, cat, cat.belt(), null, null);
         for(SupplyPlanner.Link k : links){
             for(Placement p : k.parts){
                 if(p.block == cat.underflow) gates.add(g.idx(p.x, p.y));

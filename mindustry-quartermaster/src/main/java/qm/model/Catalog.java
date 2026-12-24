@@ -213,6 +213,17 @@ public final class Catalog{
         return null;
     }
 
+    /** The simplest belt. When there is none yet, no belts are planned, and this one only stands for numbers that nobody uses. */
+    public Belt belt(){
+        if(!belts.isEmpty()) return belts.get(0);
+        Belt b = new Belt();
+        b.name = "no belt";
+        b.size = 1;
+        b.cost = zero();
+        b.capacity = b.nominal = b.tilesPerSecond = 1;
+        return b;
+    }
+
     public double[] zero(){
         return new double[items.length];
     }

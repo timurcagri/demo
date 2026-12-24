@@ -4,12 +4,16 @@ import mindustry.*;
 import mindustry.content.*;
 import mindustry.game.*;
 import mindustry.gen.*;
+import mindustry.world.*;
+import mindustry.world.blocks.storage.*;
 import mindustry.world.blocks.storage.CoreBlock.*;
 import qm.game.*;
 import qm.plan.*;
 
 import java.util.*;
 import java.util.concurrent.*;
+
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * The game for tests. It is started when it is needed for the first time and stays until the process ends; everything that
@@ -53,6 +57,28 @@ final class Engine{
         }catch(ExecutionException e){
             throw e.getCause();
         }
+    }
+
+    /** Goes through random scenes on a map, or only through one of them, and fails if anything that was built does not work as planned. */
+    static void scenes(String map, int seed, long only, int most, boolean research) throws Throwable{
+        run(() -> {
+            ExecutorService pool = Executors.newFixedThreadPool(1);
+            try{
+                Stress s = new Stress(pool, only, only == -1 ? 0 : -1);
+                s.research = research;
+                s.run(map, seed, most, Long.MAX_VALUE);
+                assertTrue(s.plans >= (only == -1 ? 6 : 1), "only " + s.plans + " plans");
+                assertEquals(0, s.bad, () -> s.bad + " of " + s.plans + " plans have mistakes, for example\n" + s.example);
+            }finally{
+                pool.shutdownNow();
+            }
+        });
+    }
+
+    /** Makes everything unavailable except for these blocks and cores, as if nothing else had been researched. */
+    static void only(Block... known){
+        Vars.state.rules.bannedBlocks.clear();
+        for(Block b : Vars.content.blocks()) if(!(b instanceof CoreBlock) && !Arrays.asList(known).contains(b)) Vars.state.rules.bannedBlocks.add(b);
     }
 
     interface Game{

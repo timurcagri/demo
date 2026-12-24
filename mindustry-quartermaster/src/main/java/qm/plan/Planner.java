@@ -91,8 +91,8 @@ public final class Planner{
 
         if(p.standing == null) p.standing = new Standing(p.grid);
         List<Placement> clears = vacate(p, tech), leftovers = withdraw(p);
-        List<Catalog.Drill> allowed = drills(p, tech, ore);
-        if(allowed.isEmpty()) return null;
+        //without drills or belts there is still the unit, which mines and carries by hand
+        List<Catalog.Drill> allowed = cat.belts.isEmpty() ? List.of() : drills(p, tech, ore);
         Sites sites = new Sites(p.grid, cat, allowed, (x, y, size) -> {
             Placement q = p.standing.at(x, y);
             return q != null && q.block instanceof Catalog.Drill && q.block.size == size;
@@ -112,7 +112,7 @@ public final class Planner{
         }
 
         List<Variant> variants = new ArrayList<>();
-        double small = cat.belts.get(0).capacity;
+        double small = cat.belt().capacity;
         boolean wide = false;
         for(Catalog.Belt b : cat.belts) if(b.capacity > small && tech.affordable(b, p.stock)) wide = true;
         double[] caps = wide ? new double[]{2, 1.4, 1} : new double[]{1.4, 1};
@@ -218,6 +218,7 @@ public final class Planner{
         BlueprintBuilder.reserve(base, fresh);
         LayoutSearch search = new LayoutSearch(p.grid, cat, sites, prm);
         SupplyPlanner supply = new SupplyPlanner(p, tech, search.tileCosts());
+        prm.direct = supply.onlyDrills();
         for(BlueprintBuilder.Side s : sides) for(int o = 1; o <= s.depth; o++) for(int a = s.at - s.depth; a <= s.at + s.depth; a++){
             int[] t = BlueprintBuilder.sideTile(p.grid, s.dir, a, o);
             supply.avoid(t[0], t[1], 1);

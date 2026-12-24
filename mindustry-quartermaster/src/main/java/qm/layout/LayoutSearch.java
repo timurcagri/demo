@@ -27,6 +27,8 @@ public final class LayoutSearch{
         public double surplus = 0.15;
         /** Items per second that the player's demands take, and what one item is worth there in addition to its price. */
         public double[] need, needWorth;
+        /** Whether only drills along a demand's own belt can supply it, as nothing can be taken from the core or from other belts. */
+        public boolean direct;
         /** Value per second that a belt tile has to earn, and the same per unit of construction cost for drills. */
         public double beltCost = 0.006, costRate = 0.003;
         /** Construction cost of what supplies a drill with one unit of power. */
@@ -102,13 +104,15 @@ public final class LayoutSearch{
         Layout cur = copy(base, null);
         for(Line line : lines) if(cur.fits(line) && cur.separate(line)) cur.addLine(line);
         for(int d : drills) place(cur, d);
-        construct(cur, 0);
+        //without any place for a drill there is nothing to look for
+        boolean idle = sites.n == 0;
+        if(!idle) construct(cur, 0);
         clock.spend(4 * ITERATION);
         double curScore = score(cur);
         best = cur;
         bestScore = curScore;
         int fixed = base.lines.size();
-        for(int it = 0; it < prm.iterations; it++){
+        for(int it = 0; it < prm.iterations && !idle; it++){
             long passed = clock.now() - begin;
             if(passed >= total) break;
             iterationsDone++;
@@ -143,7 +147,8 @@ public final class LayoutSearch{
 
     public double score(Layout l){
         double v = -prm.beltCost * l.beltCount();
-        if(prm.need != null) for(int i = 0; i < l.out.length; i++) v += prm.needWorth[i] * Math.min(l.out[i], prm.need[i]);
+        if(prm.need != null && !prm.direct) for(int i = 0; i < l.out.length; i++) v += prm.needWorth[i] * Math.min(l.out[i], prm.need[i]);
+        if(prm.need != null && prm.direct) for(int i = 0; i < l.lines.size(); i++) if(serves(l, i)) v += prm.needWorth[l.lines.get(i).only] * Math.min(l.delivered.get(i)[l.lines.get(i).only], l.lines.get(i).limit);
         for(int i = 0; i < l.out.length; i++) v += prm.price[i] * (Math.min(l.out[i], prm.target[i]) + prm.surplus * Math.max(0, l.out[i] - prm.target[i]));
         for(int[] d : l.drills) if(!standing[d[0]]) v -= siteCost[d[0]];
         if(prm.beside != null){
@@ -155,11 +160,17 @@ public final class LayoutSearch{
         return v;
     }
 
+    /** Whether a line leads to a demand by itself. */
+    private static boolean serves(Layout l, int line){
+        Line ln = l.lines.get(line);
+        return ln.only != -1 && ln.join == Line.DEMAND && l.delivered.get(line) != null;
+    }
+
     /** Value that a drill adds to the current plan, before considering what else is on its belt. */
     private double gain(Layout l, int s){
         int it = sites.item[s];
         double r = sites.rate[s], room = Math.max(0, Math.min(r, prm.target[it] - l.out[it]));
-        double more = prm.need == null ? 0 : prm.needWorth[it] * Math.max(0, Math.min(r, prm.need[it] - l.out[it]));
+        double more = prm.need == null || prm.direct ? 0 : prm.needWorth[it] * Math.max(0, Math.min(r, prm.need[it] - l.out[it]));
         return more + prm.price[it] * (room + prm.surplus * (r - room)) - (standing[s] ? 0 : siteCost[s]);
     }
 
@@ -187,6 +198,7 @@ public final class LayoutSearch{
             else prm.beside.marginal(f, 0.8, extra[i]);
             for(int k = 0; k < n; k++){
                 extra[i][k] = extra[i][k] * (1 - prm.coreShare) + extraCore[k] * prm.coreShare;
+                if(prm.direct && i < m && k == l.lines.get(i).only && serves(l, i) && f[k] < l.lines.get(i).limit) extra[i][k] += prm.needWorth[k];
                 extraMax[k] = Math.max(extraMax[k], extra[i][k]);
             }
         }

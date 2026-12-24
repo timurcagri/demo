@@ -214,6 +214,10 @@ public final class SupplyPlanner{
             problems[demand] = "nothing in the zone yields " + cat.items[d.item].name;
             return;
         }
+        if(cat.belts.isEmpty()){
+            problems[demand] = "there are no belts yet";
+            return;
+        }
         if(d.size == 0 && !l.isFree(d.x, d.y)){
             problems[demand] = g.usable(d.x, d.y) ? "the tile is not free" : "the tile is outside of the zone";
             return;
@@ -269,12 +273,21 @@ public final class SupplyPlanner{
             door = at;
             parent = branch = -1;
         }
-        if(tile == -1){
+        PathFinder.Route route = new PathFinder.Route();
+        if(parent == -1 && onlyDrills()){
+            //nothing can be taken from the core or from other belts, so drills have to feed this one
+            door = -1;
+            route = fromOre(l, d, cost);
+            if(route == null){
+                problems[demand] = NO_SOURCE;
+                return;
+            }
+        }else if(tile == -1){
             problems[demand] = doors == 0 ? NO_ROOM : NO_WAY;
             return;
+        }else{
+            pf.trace(tile, dir, route);
         }
-        PathFinder.Route route = new PathFinder.Route();
-        pf.trace(tile, dir, route);
         Line line = route.line();
         line.only = d.item;
         line.demand = d.id;
@@ -293,7 +306,7 @@ public final class SupplyPlanner{
             int t = l.lines.get(outlets.get(parent).line).tiles[branch];
             clear(l, t);
             planned[t] = new Placement(cat.router, t % g.w, t / g.w, 0);
-        }else{
+        }else if(door != -1){
             o.shields = shields(l, door, o.line);
             if(o.shields == null){
                 //the new belt is in its own way
@@ -305,6 +318,48 @@ public final class SupplyPlanner{
             clear(l, door);
             keep(l, o.shields, door);
         }
+    }
+
+    /** Longest part of a belt that is led along ore. */
+    private static final int LONGEST_LANE = 12;
+
+    /**
+     * A belt to a demand that begins with a straight part along ore of the right kind. Weighs what drills on both sides of it could
+     * yield against the length of the belt. Returns null if there is no such ore within reach.
+     *
+     * @param cost per tile, as for the current routes
+     */
+    private PathFinder.Route fromOre(Layout l, Demand d, int[] cost){
+        double each = 0;
+        for(Catalog.Drill c : cat.drills) if(c.size == 2 && c.power == 0 && c.canMine(d.item) && tech.affordable(c, p.stock)) each = Math.max(each, c.rate(d.item, 4) / 4);
+        if(each <= 0) return null;
+        double best = 0;
+        int end = -1, lane = 0, dir = -1, way = -1;
+        for(int t = 0; t < cost.length; t++){
+            for(int s = 0; s < 4; s++){
+                int w = pf.bestDir(t, Dir.opposite(s)), x = t % g.w, y = t / g.w;
+                if(w == -1) continue;
+                double yield = 0;
+                for(int k = 0; k < LONGEST_LANE && l.isFree(x, y) && cost[g.idx(x, y)] < PathFinder.INF; k++, x -= Dir.DX[s], y -= Dir.DY[s]){
+                    for(int o = 1; o <= 2; o++) for(int side = 1; side <= 3; side += 2){
+                        int ox = x + Dir.DX[s + side & 3] * o, oy = y + Dir.DY[s + side & 3] * o;
+                        if(l.isBuildable(ox, oy) && g.ore[g.idx(ox, oy)] == d.item) yield += each;
+                    }
+                    double value = Math.min(d.rate, yield) / d.rate * 100 - (pf.cost[t * 4 + w] / 10.0 + k) * TILE;
+                    if(value <= best) continue;
+                    best = value;
+                    end = t;
+                    lane = k;
+                    dir = s;
+                    way = w;
+                }
+            }
+        }
+        if(end == -1) return null;
+        PathFinder.Route r = new PathFinder.Route();
+        for(int k = lane; k > 0; k--) r.add(g.idx(end % g.w - Dir.DX[dir] * k, end / g.w - Dir.DY[dir] * k), dir, Line.BELT);
+        pf.trace(end, way, r);
+        return r;
     }
 
     /** Last position on the belt of an outlet where something that stands already puts items on it, or -1. */
@@ -334,7 +389,7 @@ public final class SupplyPlanner{
         return false;
     }
 
-    private static final String NO_WAY = "no way for a belt", NO_ROOM = "no room at the core for an unloader";
+    private static final String NO_WAY = "no way for a belt", NO_ROOM = "no room at the core for an unloader", NO_SOURCE = "no unloaders yet, and no ore that a belt could start from";
 
     /** Where a belt to a demand may end. */
     private PathFinder.Sinks sinks(Layout l, Demand d, int[] cost){
@@ -358,7 +413,7 @@ public final class SupplyPlanner{
         s.core = false;
         s.clean = true;
         s.minSpare = Double.POSITIVE_INFINITY;
-        s.capacity = cat.belts.get(0).capacity;
+        s.capacity = cat.belt().capacity;
         return s;
     }
 
@@ -605,6 +660,11 @@ public final class SupplyPlanner{
     private boolean touchesCore(int x, int y){
         for(int s = 0; s < 4; s++) if(g.isCore(x + Dir.DX[s], y + Dir.DY[s])) return true;
         return false;
+    }
+
+    /** Whether nothing but drills along its belt can supply a demand. */
+    public boolean onlyDrills(){
+        return !unloaders && !gates();
     }
 
     private boolean gates(){

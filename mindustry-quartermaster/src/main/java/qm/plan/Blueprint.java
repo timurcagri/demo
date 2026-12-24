@@ -413,18 +413,22 @@ public final class Blueprint{
     }
 
     /**
-     * Whether a belt that stands where one for a single item is planned gets something else from a drill that has yet to go. Until then
-     * it is better to have a gap there.
+     * Whether a belt that stands where one for a single item is planned gets something else from a drill that has yet to go, or that
+     * stays because there is no source for the item. Until then it is better to have a gap there.
      */
     public boolean fouled(int x, int y, Ground ground){
         if(!layout.isPure(x, y)) return false;
-        for(SupplyPlanner.Link k : links){
-            for(Placement p : k.removes){
-                boolean column = x >= p.x && x < p.x + p.block.size, row = y >= p.y && y < p.y + p.block.size;
-                if(!(column && (y == p.y - 1 || y == p.y + p.block.size) || row && (x == p.x - 1 || x == p.x + p.block.size))) continue;
-                Placement q = ground.at(p.x, p.y);
-                if(q != null && q.block instanceof Catalog.Drill) return true;
-            }
+        for(SupplyPlanner.Link k : links) if(fouled(x, y, k.removes, ground)) return true;
+        for(SupplyPlanner.Outlet o : outlets) if(fouled(x, y, o.removes, ground)) return true;
+        return false;
+    }
+
+    private static boolean fouled(int x, int y, List<Placement> drills, Ground ground){
+        for(Placement p : drills){
+            boolean column = x >= p.x && x < p.x + p.block.size, row = y >= p.y && y < p.y + p.block.size;
+            if(!(column && (y == p.y - 1 || y == p.y + p.block.size) || row && (x == p.x - 1 || x == p.x + p.block.size))) continue;
+            Placement q = ground.at(p.x, p.y);
+            if(q != null && q.block instanceof Catalog.Drill) return true;
         }
         return false;
     }

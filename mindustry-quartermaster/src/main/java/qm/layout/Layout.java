@@ -212,7 +212,7 @@ public final class Layout{
     /** Whether a new line may cross the tile in direction d by turning it into a junction. */
     boolean crossable(int tile, int d){
         int a = node(tile);
-        if(a == -1 || role[a] != Line.BELT || (dir[a] & 1) == (d & 1) || next[a] == TO_DEMAND || outside[tile]) return false;
+        if(a == -1 || sites.cat.junction == null || role[a] != Line.BELT || (dir[a] & 1) == (d & 1) || next[a] == TO_DEMAND || outside[tile]) return false;
         //the existing line must run straight through
         int x = tile % g.w, y = tile / g.w, bx = x - Dir.DX[dir[a]], by = y - Dir.DY[dir[a]];
         if(!g.in(bx, by)) return false;

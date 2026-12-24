@@ -1,7 +1,10 @@
 package qm.bench;
 
 import mindustry.*;
+import mindustry.content.*;
+import mindustry.ctype.*;
 import mindustry.game.*;
+import mindustry.world.*;
 import mindustry.world.blocks.storage.CoreBlock.*;
 import qm.game.*;
 import qm.layout.*;
@@ -21,6 +24,8 @@ public final class Stress{
     /** The only scene that matters, or -1; and how many faulty plans are printed. */
     private final long only;
     private final int show;
+    /** Whether only a random part of all blocks has been researched. */
+    boolean research = Boolean.getBoolean("qm.research");
 
     final Map<String, Integer> problems = new TreeMap<>(), broken = new TreeMap<>();
     /** Description of the first faulty plan. */
@@ -58,11 +63,23 @@ public final class Stress{
             if(only != -1 && id != only) continue;
             scenes++;
             Random r = new Random(id);
+            if(research) research(new Random(id));
             Problem p = problem(core, 12 + r.nextInt(16));
             if(r.nextBoolean()) for(int i = 0; i < p.stock.length; i++) if(p.cat.items[i].buildable) p.stock[i] += r.nextInt(600);
             Situation s = new Situation(p, r);
             for(int round = 0; round < 4 && (only != -1 || System.currentTimeMillis() < end); round++) if(!round(map, id, round, s)) break;
         }
+    }
+
+    /** Bans blocks as if they had not been researched yet: whatever depends on something unknown is unknown as well. */
+    static void research(Random r){
+        double chance = 0.4 + r.nextDouble() * 0.55;
+        Set<UnlockableContent> known = new HashSet<>();
+        Vars.state.rules.bannedBlocks.clear();
+        for(TechTree.TechNode n : TechTree.all){
+            if(n.parent == null || known.contains(n.parent.content) && (n.content.alwaysUnlocked || r.nextDouble() < chance)) known.add(n.content);
+        }
+        for(TechTree.TechNode n : TechTree.all) if(n.content instanceof Block b && !known.contains(b)) Vars.state.rules.bannedBlocks.add(b);
     }
 
     /** Changes the situation, makes a plan for it, and carries out a part of that. Returns false if there is none. */
@@ -85,6 +102,7 @@ public final class Stress{
         }
         Set<Integer> nets = new HashSet<>();
         for(SupplyPlanner.Link l : plan.bp.links) nets.add(l.net);
+        for(Blueprint.Drill d : plan.bp.drills) if(!d.ghost && d.line != -1) for(SupplyPlanner.Outlet o : plan.bp.outlets) if(plan.bp.treeOf[d.line] == plan.bp.treeOf[o.line]) nets.add(o.net);
         for(SupplyPlanner.Outlet o : plan.bp.outlets) if(nets.contains(o.net)) linked++;
         if(only != -1 && show >= 0) describe(plan);
         Problem before = s.p;
@@ -128,6 +146,7 @@ public final class Stress{
             }
             System.out.println(sb);
         }
+        if(Boolean.getBoolean("qm.lines")) for(Economy.Step t : plan.steps) System.out.printf("   step at %.0f: %s%n", t.start, plan.economy(plan.start).describe(t.token));
         for(SupplyPlanner.Link l : bp.links) System.out.println("   source: net " + l.net + " line " + l.line + " at " + l.pos + (l.core ? " core" : l.outlet != -1 ? " branch" : " trunk " + l.trunk + " at " + l.trunkPos) + " " + l.parts + " removes " + l.removes);
     }
 

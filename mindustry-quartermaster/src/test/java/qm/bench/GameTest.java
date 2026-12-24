@@ -55,6 +55,34 @@ class GameTest{
         });
     }
 
+    /** At the beginning of a campaign there are belts and drills, but no junctions, bridges, sorters or factories. */
+    @Test
+    void managesWithLittleTechnology() throws Throwable{
+        Engine.play("serpulo/frozenForest", 25, m -> {
+            Engine.only(Blocks.conveyor, Blocks.mechanicalDrill);
+            m.play(60);
+            Set<Block> used = new HashSet<>();
+            for(Building b : m.agent().buildings()) used.add(b.block);
+            assertEquals(Set.of(Blocks.conveyor, Blocks.mechanicalDrill), used);
+            assertTrue(m.income() > 1, m.income() + " items per second");
+            //something is discovered in the middle of the game
+            Engine.only(Blocks.conveyor, Blocks.mechanicalDrill, Blocks.junction, Blocks.underflowGate, Blocks.graphitePress);
+            m.play(120);
+            assertTrue(m.agent().buildings().stream().anyMatch(b -> b.block == Blocks.graphitePress), "no use for the press");
+        });
+    }
+
+    @Test
+    void minesByHandWithoutAnyTechnology() throws Throwable{
+        Engine.play("serpulo/frozenForest", 25, m -> {
+            Engine.only();
+            double before = Engine.Match.worth();
+            m.play(40);
+            assertEquals(0, m.agent().buildings().size());
+            assertTrue(Engine.Match.worth() > before + 60, "only " + Engine.Match.worth() + " after " + before);
+        });
+    }
+
     @Test
     void recoversFromDamage() throws Throwable{
         Engine.play("serpulo/frozenForest", 25, m -> {

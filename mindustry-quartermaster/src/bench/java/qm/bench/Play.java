@@ -65,6 +65,7 @@ public final class Play{
         boolean open = Boolean.getBoolean("qm.open");
         Headless.run(() -> {
             Headless.loadMap(map, 1);
+            if(Integer.getInteger("qm.research") != null) Stress.research(new Random(Integer.getInteger("qm.research")));
             CoreBuild core = Team.sharded.core();
             //with a slowdown of 4, one thread stands in for four, so that several runs can share the machine
             int threads = Integer.getInteger("qm.threads", 4);

@@ -73,7 +73,7 @@ test{
     useJUnitPlatform()
     //the engine keeps its state in static fields, so every class that runs it needs a process of its own
     forkEvery = 1
-    maxParallelForks = Math.max(1, Runtime.runtime.availableProcessors().intdiv(2))
+    maxParallelForks = Math.max(1, Math.min(4, Runtime.runtime.availableProcessors() - 1))
     maxHeapSize = '3g'
     testLogging{
         events 'failed', 'skipped'

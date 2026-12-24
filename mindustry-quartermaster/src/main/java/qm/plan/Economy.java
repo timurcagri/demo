@@ -254,7 +254,7 @@ public final class Economy{
         int n = cat.itemCount();
         boolean[] used = new boolean[n];
         for(int i = 0; i < n; i++) used[i] = start.stock[i] > 0 || start.otherIncome[i] != 0 || start.byHand[i];
-        for(Catalog.Block b : List.of(bp.basic, bp.fast == null ? bp.basic : bp.fast, cat.junction, cat.bridge == null ? bp.basic : cat.bridge)) mark(used, b.cost);
+        for(Catalog.Block b : new Catalog.Block[]{bp.basic, bp.fast, cat.junction, cat.bridge}) if(b != null) mark(used, b.cost);
         for(Blueprint.Drill d : bp.drills){
             used[d.item] = true;
             for(Catalog.Drill l : d.levels) mark(used, l.cost);

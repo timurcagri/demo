@@ -32,6 +32,22 @@ class DemandTest{
         });
     }
 
+    /** Nothing can be taken from the core before unloaders are known, so drills along the belts have to do it. */
+    @Test
+    void suppliesDemandsWithoutUnloaders() throws Throwable{
+        Engine.play("serpulo/frozenForest", 25, m -> {
+            Engine.only(Blocks.conveyor, Blocks.mechanicalDrill, Blocks.junction);
+            for(String s : new String[]{"coal@-9,4:1", "lead@-4,-10:1:tile"}) m.customers.add(s, Engine.Match.core());
+            m.agent().changed();
+            m.play(150);
+            double[] before = m.customers.got();
+            m.play(30);
+            double[] after = m.customers.got();
+            for(int i = 0; i < 2; i++) assertTrue(after[i] - before[i] > 15, "demand " + i + " got " + (after[i] - before[i]) + " in 30 seconds: " + m.customers.report());
+            assertFalse(m.customers.report().contains("CONTAMINATED"), m.customers.report());
+        });
+    }
+
     @Test
     void goesOnAfterLoading() throws Throwable{
         Engine.play("serpulo/frozenForest", 25, m -> {
