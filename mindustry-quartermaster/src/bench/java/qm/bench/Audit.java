@@ -411,7 +411,10 @@ final class Audit{
 
     //endregion
 
-    /** Surroundings of a tile: arrows are belts, D drills, letters in front of a tile's own sign mark the ore or item. */
+    /**
+     * Surroundings of a tile: arrows are belts, with the first letter of what they carry, or a star for several items; arrows with a
+     * wave are conduits, B and b bridges, D drills with the first letter of the ore, Pn is demand n, PP other buildings of the player.
+     */
     String draw(int tile, int r){
         StringBuilder sb = new StringBuilder();
         int cx = tile % g.w, cy = tile / g.w;
@@ -429,6 +432,8 @@ final class Audit{
                     s = "" + ">^<v".charAt(q.rotation) + (i.isEmpty() ? ' ' : i.size() > 1 ? '*' : cat.items[i.iterator().next()].name.charAt(0));
                 }else if(q.block instanceof Catalog.Drill d) s = "D" + (ore(d, q.x, q.y) == -1 ? "?" : cat.items[ore(d, q.x, q.y)].name.charAt(0));
                 else if(q.block == cat.bridge) s = q.configKind == Placement.LINK ? "B" + ">^<v".charAt(direction(q.configA, q.configB)) : "Be";
+                else if(q.block == cat.conduit) s = "~" + ">^<v".charAt(q.rotation);
+                else if(q.block == cat.liquidBridge) s = q.configKind == Placement.LINK ? "b" + ">^<v".charAt(direction(q.configA, q.configB)) : "be";
                 else{
                     String[] n = q.block.name.split("-");
                     s = Character.toUpperCase(n[0].charAt(0)) + (n.length > 1 ? n[1].substring(0, 1) : n[0].substring(1, 2));

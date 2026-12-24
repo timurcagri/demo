@@ -62,7 +62,9 @@ public final class Agent{
     private int quota = Integer.MAX_VALUE;
     private Tile[] oreTile;
     private int wantedItem = -1;
-    private long tick, thinkAt, starving;
+    private long tick, thinkAt, thoughtAt, starving;
+    /** Tick at which the first of the buildings that have been lost since the last thought was destroyed, or -1. */
+    private long hurtAt = -1;
     private int thoughts;
     /** Whether a new ground plan is needed, and whether the present one has been made in a hurry. */
     private boolean rebuild, hasty;
@@ -74,8 +76,13 @@ public final class Agent{
     private final IntIntMap avoid = new IntIntMap();
     private int coreSize;
 
-    /** While set, the agent neither plans nor does anything. The same goes for an empty zone. */
-    public boolean paused;
+    /** While set, the agent does nothing but think ahead. */
+    private boolean stopped;
+    /** Number of plans that are made while nothing happens in the game, before the agent is content with the best of them. */
+    public int preparation = 4;
+    private int prepared;
+    /** Whether the plan that is being made takes for granted that nothing happens in the meantime, and whether something has happened. */
+    private boolean still, stale;
 
     public int completed, adopted, rebuilt, failed;
     /** Receives notes about decisions, for troubleshooting; may be null. */
@@ -130,20 +137,30 @@ public final class Agent{
         this.strategy = strategy;
         arc.Events.on(BlockBuildBeginEvent.class, begun);
         arc.Events.on(BlockBuildEndEvent.class, ended);
+        arc.Events.on(BlockDestroyEvent.class, destroyed);
     }
 
     /** Has to be called when the game is over. */
     public void dispose(){
         arc.Events.remove(BlockBuildBeginEvent.class, begun);
         arc.Events.remove(BlockBuildEndEvent.class, ended);
+        arc.Events.remove(BlockDestroyEvent.class, destroyed);
         brain.close();
     }
 
     private final Cons<BlockBuildBeginEvent> begun = this::begun;
     private final Cons<BlockBuildEndEvent> ended = this::ended;
+    private final Cons<BlockDestroyEvent> destroyed = this::destroyed;
 
     private void begun(BlockBuildBeginEvent e){
-        if(e.unit != null && e.unit == unit && !e.breaking) estate.claim(e.tile);
+        if(e.unit == null || e.breaking) return;
+        if(e.unit == unit) estate.claim(e.tile);
+        //what a player builds where something of the agent has been destroyed belongs to the player
+        else if(e.unit.isPlayer()) estate.release(e.tile.pos());
+    }
+
+    private void destroyed(BlockDestroyEvent e){
+        if(hurtAt == -1 && owns(e.tile.build)) hurtAt = tick;
     }
 
     private void ended(BlockBuildEndEvent e){
@@ -165,6 +182,9 @@ public final class Agent{
     public List<Building> buildings(){
         return estate.buildings();
     }
+
+    /** Ticks from the loss of a building to the plan that makes up for it, and from one such plan to the next. */
+    private static final int SHOCK = 60, RECOVERY = 300;
 
     /** Seconds for which tiles are avoided after attempts to build there have failed, or after the player removed something. */
     private static final int BLOCKED = 120, REJECTED = 600;
@@ -205,11 +225,25 @@ public final class Agent{
     public void changed(){
         rebuild = true;
         thinkAt = 0;
+        prepared = 0;
         //nothing is built until there is a plan for the new situation, which might not have any use for it
         queue.clear();
         active.clear();
         dirty.clear();
         if(unit != null) unit.clearBuilding();
+    }
+
+    public boolean isStopped(){
+        return stopped;
+    }
+
+    public void stop(){
+        stopped = true;
+    }
+
+    public void start(){
+        stopped = false;
+        for(Task t : active) t.issued = t.attempts = 0;
     }
 
     //region wishes and status
@@ -248,7 +282,8 @@ public final class Agent{
     public String status(){
         if(team.core() == null) return "There is no core.";
         if(zone.isEmpty()) return NO_ZONE;
-        if(paused) return "Stopped.";
+        if(stopped && unit != null) return "Stopped.";
+        if(stopped) return plan == null || rebuild ? "Making a plan..." : "Ready. The map shows what is going to be built first.";
         if(plan == null || rebuild || brain.busy() && remaining() == 0 && hasty) return "Making a plan...";
         if(!active.isEmpty()) return (drone.starved ? "Getting items for: " : "Building: ") + name(active.get(0));
         if(queue.isEmpty()) return "Everything that pays off has been built.";
@@ -333,9 +368,17 @@ public final class Agent{
         if(core == null) return;
         if(cat == null) cat = CatalogReader.read(team, Vars.state.rules);
         if(ledger.tick(unit != null && !unit.plans().isEmpty() || !active.isEmpty())) balance(core);
-        if(paused || zone.isEmpty()){
+        if(stopped || zone.isEmpty()){
             rest();
+            if(tick % 15 == 0) watch();
+            prepare();
             return;
+        }
+        if(still){
+            //something is going to happen from now on; there is no point in waiting for a plan that does not know that
+            still = false;
+            stale = plan != null && !rebuild;
+            if(stale) quota = Integer.MAX_VALUE;
         }
         if(unit == null || !unit.isValid() || unit.team != team) spawn(core);
         if(oreTile == null) findOre(core);
@@ -344,19 +387,67 @@ public final class Agent{
             coreSize = core.block.size;
         }
 
-        Plan next = brain.poll();
-        if(next != null){
-            //what has been planned for a situation that does not exist any more is of no use
-            if(rebuild) thinkAt = 0;
-            else adopt(next);
+        receive();
+        if(tick % 15 == 0) watch();
+        if(hurtAt != -1){
+            //attacks take a while, so see what is left first, and do not start all over with every shot
+            thinkAt = Math.min(thinkAt, Math.max(hurtAt + SHOCK, thoughtAt + RECOVERY));
+            if(tick == hurtAt + SHOCK && plan != null){
+                state = works.survey(state);
+                measure();
+            }
         }
-        if(tick % 15 == 0) for(Customer c : customers) if(c.watch(this, unit, 0.25)) changed();
         if(!brain.busy() && tick >= thinkAt) think(core);
 
         execute(core);
         if(drone.idle() && plan != null) serve(core);
         if(tick % 30 == 0) flush();
         if(tick % 60 == 0) tidy();
+    }
+
+    /**
+     * Thinks while nothing happens, because the agent has been stopped or because the whole game is paused. So there is a good plan
+     * when it goes on.
+     */
+    public void prepare(){
+        CoreBuild core = team.core();
+        if(core == null || zone.isEmpty()) return;
+        if(cat == null) cat = CatalogReader.read(team, Vars.state.rules);
+        if(oreTile == null) findOre(core);
+        if(receive()) prepared++;
+        if(brain.busy() || prepared >= preparation || !active.isEmpty()) return;
+        //when the game is paused in the middle of a plan, there is nothing new to think about
+        if(!stopped && !rebuild && plan != null && prepared == 0) return;
+        still = true;
+        think(core);
+    }
+
+    /** Whether the agent is going to think on if nothing happens. */
+    public boolean prepares(){
+        return prepared < preparation;
+    }
+
+    /** Takes over a plan that has been made in the background. Returns false if there is none that is of any use. */
+    private boolean receive(){
+        Plan next = brain.poll();
+        if(next == null) return false;
+        if(rebuild || stale){
+            //it has been made for a situation that does not exist any more
+            stale = false;
+            thinkAt = 0;
+            return false;
+        }
+        adopt(next);
+        return true;
+    }
+
+    private void watch(){
+        for(Customer c : customers) if(c.watch(this, kind(), 0.25)) changed();
+    }
+
+    /** Type of the unit that the agent has or is going to have. */
+    private UnitType kind(){
+        return unit == null || !unit.isValid() ? ((CoreBlock)team.core().block).unitType : unit.type;
     }
 
     /** Compares what the core gains with what it should gain by what the agent has built. */
@@ -434,11 +525,14 @@ public final class Agent{
         if(!fresh) for(Task t : active) if(t.works != works) return;
         if(!fresh) for(Task t : queue) if(t.works != works) return;
 
+        thoughtAt = tick;
+        hurtAt = -1;
         Planner.Request q = new Planner.Request();
         //plans for a new situation are made in a hurry; so the ground plan is questioned again soon
-        q.rebuild = fresh || hasty || thoughts % rebuildEvery == 0;
+        q.rebuild = fresh || hasty || still || thoughts % rebuildEvery == 0;
         double budget = fresh ? firstBudget : q.rebuild ? rebuildBudget : refineBudget;
         hasty = fresh;
+        stale = false;
         q.millis = (long)(budget * 1000);
         Problem p = observe(core);
         q.problem = p;
@@ -460,7 +554,7 @@ public final class Agent{
                 for(Task t : active) line.add(t.step);
                 for(Task t : queue) line.add(t.step);
             }
-            Economy.Ahead ahead = plan.economy(begin).ahead(line, active.size(), budget * 1.1);
+            Economy.Ahead ahead = plan.economy(begin).ahead(line, active.size(), still ? 0 : budget * 1.1);
             quota = fresh ? 0 : ahead.count - active.size();
             p.stock = ahead.state.stock;
             for(int k = 0; k < p.stock.length; k++) p.stock[k] = Math.max(p.stock[k], -50);
@@ -534,7 +628,7 @@ public final class Agent{
             p.handTile[i] = o == null || !p.grid.in(o.x - p.grid.offX, o.y - p.grid.offY) ? -1 : p.grid.idx(o.x - p.grid.offX, o.y - p.grid.offY);
         }
         for(Customer c : customers){
-            Demand d = c.demand(this, unit, p.grid.offX, p.grid.offY);
+            Demand d = c.demand(this, kind(), p.grid.offX, p.grid.offY);
             if(d != null) p.demands.add(d);
         }
         return p;
@@ -579,7 +673,7 @@ public final class Agent{
     /** What the builder is still going to take from the core for the orders that it has. */
     private double[] open(){
         double[] open = cat.zero();
-        for(BuildPlan b : unit.plans()){
+        if(unit != null) for(BuildPlan b : unit.plans()){
             if(b.breaking || b.block == null) continue;
             for(ItemStack s : b.block.requirements) open[s.item.id] += left(b, s);
         }
@@ -739,13 +833,13 @@ public final class Agent{
         for(Customer c : customers){
             Building b = c.building(this);
             if(b == null || c.due < 1 || c.byHand(b) <= 0 || !b.allowDeposit() || !Customer.takes(b, c.item)) continue;
-            int batch = c.batch(b, unit), room = b.acceptStack(c.item, batch, unit);
-            int least = c.load(b, unit, customers.size());
+            int batch = c.batch(b, unit.type), room = b.acceptStack(c.item, batch, unit);
+            int least = c.load(b, unit.type, customers.size());
             if(Math.min(room, c.due) < least) continue;
             if(open == null) open = open();
             int amount = (int)Math.min(Math.min(room, c.due), core.items.get(c.item) - open[c.item.id] - reserve(c.item.id));
             if(amount < least) continue;
-            double score = c.weight * plan.price[c.item.id] * amount / Drone.tripSeconds(unit, b);
+            double score = c.weight * plan.price[c.item.id] * amount / Drone.tripSeconds(unit.type, b);
             if(score <= most) continue;
             most = score;
             best = new Drone.Errand(c, b, amount);
@@ -815,20 +909,21 @@ public final class Agent{
         if(plan == null || rebuild) return;
         for(Placement c : works.bp.clears){
             Building b = works.origin(c).build;
-            if(owns(b) && b.block == CatalogReader.block(c.block)) demolish(b);
+            if(owns(b) && c.same(works.at(c.x, c.y))) demolish(b);
         }
         boolean removing = false;
         for(Task t : active) removing |= !t.removals.isEmpty();
+        Blueprint bp = works.bp;
         for(Building b : buildings()){
-            if(!zone.get(b.tile.x, b.tile.y)) continue;
+            int x = b.tile.x - bp.g.offX, y = b.tile.y - bp.g.offY;
+            //outside of the zone nothing can be built again, so what is still in use there stays as it is
+            if(!zone.get(b.tile.x, b.tile.y) && bp.layout.isBelt(x, y)) continue;
             if(b instanceof ConstructBuild){
                 if(!ordered(b.tile, false) && !wanted(b.tile)) demolish(b);
             }else if(b instanceof Conveyor.ConveyorBuild c && !(c.next instanceof CoreBuild)){
-                Grid g = works.bp.g;
-                int x = b.tile.x - g.offX, y = b.tile.y - g.offY;
-                if(works.bp.harmful(x, y, c.rotation, c.next != null && !owns(c.next)) || !removing && works.bp.fouled(x, y, works)) demolish(b);
+                if(bp.harmful(x, y, c.rotation, c.next != null && !owns(c.next), works) || !removing && bp.fouled(x, y, works)) demolish(b);
             }else if(b.block == CatalogReader.block(cat.junction) || b.block == CatalogReader.block(cat.bridge)){
-                if(works.bp.leaks(b.tile.x - works.bp.g.offX, b.tile.y - works.bp.g.offY, b.block == CatalogReader.block(cat.bridge))) demolish(b);
+                if(bp.leaks(x, y, works)) demolish(b);
             }
         }
     }
@@ -908,7 +1003,7 @@ public final class Agent{
     /** Writes the wishes of the player, what belongs to the agent, and the course of its belts. Everything else is planned anew. */
     void write(DataOutput out) throws IOException{
         out.writeByte(VERSION);
-        out.writeBoolean(paused);
+        out.writeBoolean(stopped);
         out.writeInt(unit == null || !unit.isValid() ? -1 : unit.id);
         zone.write(out);
         out.writeShort(customers.size());
@@ -939,7 +1034,7 @@ public final class Agent{
 
     void read(DataInput in) throws IOException{
         if(in.readByte() != VERSION) throw new IOException("Saved by a newer version of Quartermaster");
-        paused = in.readBoolean();
+        stopped = in.readBoolean();
         Unit old = Groups.unit.getByID(in.readInt());
         zone.read(in);
         customers.clear();
@@ -1037,14 +1132,14 @@ public final class Agent{
     /** Closest free ore tile in the zone for each item that the unit can mine. */
     private void findOre(CoreBuild core){
         oreTile = new Tile[cat.itemCount()];
-        UnitType type = unit.type;
+        UnitType type = kind();
         double[] best = new double[oreTile.length];
         float reach = (Vars.mineTransferRange + type.mineRange * 0.6f) / Vars.tilesize;
         int r = (int)reach + 1;
         for(int y = core.tile.y - r; y <= core.tile.y + r; y++){
             for(int x = core.tile.x - r; x <= core.tile.x + r; x++){
                 Tile t = Vars.world.tile(x, y);
-                if(t == null || !zone.get(x, y) || t.block() != Blocks.air || t.drop() == null || !unit.canMine(t.drop())) continue;
+                if(t == null || !zone.get(x, y) || t.block() != Blocks.air || t.drop() == null || type.mineTier < t.drop().hardness) continue;
                 //the same restriction that applies to players
                 if(t.floor().playerUnmineable && t.overlay().itemDrop == null) continue;
                 double d = Math.hypot(x - core.tile.x, y - core.tile.y);

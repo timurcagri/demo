@@ -16,78 +16,95 @@ import java.util.concurrent.*;
  * middle of everything. After each plan a random part of it is carried out and checked by {@link Audit}. Arguments: maps.
  */
 public final class Stress{
+    private final Planner planner;
+    private final long budget = Long.getLong("qm.budget", 200);
+    /** The only scene that matters, or -1; and how many faulty plans are printed. */
+    private final long only;
+    private final int show;
+
+    final Map<String, Integer> problems = new TreeMap<>(), broken = new TreeMap<>();
+    /** Description of the first faulty plan. */
+    String example;
+    int scenes, plans, bad;
+    private int ways, demands, linked, water;
+
+    Stress(ExecutorService pool, long only, int show){
+        this.only = only;
+        this.show = show;
+        planner = new Planner(pool, 1);
+        planner.limitVariants = 1;
+        planner.repeatable = true;
+    }
+
     public static void main(String[] args){
         double seconds = Double.parseDouble(System.getProperty("qm.seconds", "50"));
-        int seed = Integer.getInteger("qm.seed", 1), show = Integer.getInteger("qm.show", 2);
-        long budget = Long.getLong("qm.budget", 200), only = Long.getLong("qm.only", -1);
+        int seed = Integer.getInteger("qm.seed", 1);
         Headless.run(() -> {
             ExecutorService pool = Executors.newFixedThreadPool(1);
-            Planner planner = new Planner(pool, 1);
-            planner.limitVariants = 1;
-            planner.repeatable = true;
-            Map<String, Integer> problems = new TreeMap<>(), broken = new TreeMap<>();
-            int ways = 0, plans = 0, bad = 0, demands = 0, linked = 0, scenes = 0, water = 0;
-            for(String map : args){
-                long end = System.currentTimeMillis() + (long)(seconds * 1000 / args.length);
-                Headless.loadMap(map, 1);
-                CoreBuild core = Team.sharded.core();
-                for(int scene = 0; System.currentTimeMillis() < end; scene++){
-                    scenes++;
-                    long id = seed * 1000L + scene;
-                    if(only != -1){
-                        if(id != only){
-                            if(scene > 1000) break;
-                            continue;
-                        }
-                        end = Long.MAX_VALUE;
-                    }
-                    Random r = new Random(id);
-                    Problem p = problem(core, 12 + r.nextInt(16));
-                    if(r.nextBoolean()) for(int i = 0; i < p.stock.length; i++) if(p.cat.items[i].buildable) p.stock[i] += r.nextInt(600);
-                    Situation s = new Situation(p, r);
-                    for(int round = 0; round < 4 && System.currentTimeMillis() < end; round++){
-                        s.disturb(round);
-                        planner.seed = id * 10 + round;
-                        if(Boolean.getBoolean("qm.trace")) System.out.println("scene " + id + " round " + round);
-                        long begin = System.nanoTime();
-                        Plan plan = planner.plan(s.p, budget);
-                        if(Boolean.getBoolean("qm.trace")) System.out.printf("%6d ms for scene %d round %d%n", (System.nanoTime() - begin) / 1000000, id, round);
-                        if(plan == null) break;
-                        plans++;
-                        for(int k = 0; k < plan.bp.demands.size(); k++){
-                            demands++;
-                            if(plan.bp.problems[k] != null) problems.merge(plan.bp.problems[k].replaceAll("yields .*", "yields it"), 1, Integer::sum);
-                        }
-                        Set<Integer> nets = new HashSet<>();
-                        for(SupplyPlanner.Link l : plan.bp.links) nets.add(l.net);
-                        for(SupplyPlanner.Outlet o : plan.bp.outlets) if(nets.contains(o.net)) linked++;
-                        int blocked = -1;
-                        for(int k = 0; k < plan.bp.problems.length; k++) if(plan.bp.problems[k] != null && plan.bp.problems[k].startsWith("no ")) blocked = k;
-                        Problem before = s.p;
-                        if(only != -1) describe(plan);
-                        Audit a = s.carryOut(plan);
-                        water += s.water;
-                        s.water = 0;
-                        if(blocked != -1 && ++ways <= Integer.getInteger("qm.ways", 0)){
-                            Demand d = before.demands.get(blocked);
-                            System.out.println("== " + map + " scene " + id + " round " + round + " " + plan.bp.problems[blocked] + ": " + before.cat.items[d.item].name + " to " + (d.x + before.grid.offX) + "," + (d.y + before.grid.offY) + " size " + d.size);
-                            System.out.println(a.draw(before.grid.idx(d.x, d.y), 12));
-                        }
-                        if(a.errors.isEmpty()) continue;
-                        bad++;
-                        for(String e : a.errors) broken.merge(e.replaceAll("[0-9]+", "#"), 1, Integer::sum);
-                        if(bad <= show){
-                            System.out.println("== " + map + " scene " + id + " round " + round + " " + plan.bp.variant);
-                            for(int i = 0; i < Math.min(6, a.errors.size()); i++) System.out.println("   " + a.errors.get(i));
-                            if(a.where != -1) System.out.println(a.draw(a.where, only == -1 ? 9 : 60));
-                        }
-                    }
-                }
-            }
-            System.out.printf("scenes %d plans %d with errors %d | extensions of water nets %d | demands %d with a source %d | problems %s%n", scenes, plans, bad, water, demands, linked, problems);
-            broken.entrySet().stream().sorted((x, y) -> y.getValue() - x.getValue()).limit(12).forEach(e -> System.out.println("  " + e.getValue() + "x " + e.getKey()));
+            Stress s = new Stress(pool, Long.getLong("qm.only", -1), Integer.getInteger("qm.show", 2));
+            for(String map : args) s.run(map, seed, 1000, System.currentTimeMillis() + (long)(seconds * 1000 / args.length));
+            System.out.printf("scenes %d plans %d with errors %d | extensions of water nets %d | demands %d with a source %d | problems %s%n", s.scenes, s.plans, s.bad, s.water, s.demands, s.linked, s.problems);
+            s.broken.entrySet().stream().sorted((x, y) -> y.getValue() - x.getValue()).limit(12).forEach(e -> System.out.println("  " + e.getValue() + "x " + e.getKey()));
             pool.shutdownNow();
         });
+    }
+
+    /** Goes through scenes on a map until there have been enough of them or the time is up. */
+    void run(String map, int seed, int most, long end) throws InterruptedException{
+        Headless.loadMap(map, 1);
+        CoreBuild core = Team.sharded.core();
+        for(int scene = 0; scene < most && (only != -1 || System.currentTimeMillis() < end); scene++){
+            long id = seed * 1000L + scene;
+            if(only != -1 && id != only) continue;
+            scenes++;
+            Random r = new Random(id);
+            Problem p = problem(core, 12 + r.nextInt(16));
+            if(r.nextBoolean()) for(int i = 0; i < p.stock.length; i++) if(p.cat.items[i].buildable) p.stock[i] += r.nextInt(600);
+            Situation s = new Situation(p, r);
+            for(int round = 0; round < 4 && (only != -1 || System.currentTimeMillis() < end); round++) if(!round(map, id, round, s)) break;
+        }
+    }
+
+    /** Changes the situation, makes a plan for it, and carries out a part of that. Returns false if there is none. */
+    private boolean round(String map, long id, int round, Situation s) throws InterruptedException{
+        s.disturb(round);
+        planner.seed = id * 10 + round;
+        if(Boolean.getBoolean("qm.trace")) System.out.println("scene " + id + " round " + round);
+        long begin = System.nanoTime();
+        Plan plan = planner.plan(s.p, budget);
+        if(Boolean.getBoolean("qm.trace")) System.out.printf("%6d ms for scene %d round %d%n", (System.nanoTime() - begin) / 1000000, id, round);
+        if(plan == null) return false;
+        plans++;
+        int blocked = -1;
+        for(int k = 0; k < plan.bp.demands.size(); k++){
+            demands++;
+            String why = plan.bp.problems[k];
+            if(why == null) continue;
+            problems.merge(why.replaceAll("yields .*", "yields it"), 1, Integer::sum);
+            if(why.startsWith("no ")) blocked = k;
+        }
+        Set<Integer> nets = new HashSet<>();
+        for(SupplyPlanner.Link l : plan.bp.links) nets.add(l.net);
+        for(SupplyPlanner.Outlet o : plan.bp.outlets) if(nets.contains(o.net)) linked++;
+        if(only != -1 && show >= 0) describe(plan);
+        Problem before = s.p;
+        Audit a = s.carryOut(plan);
+        water += s.water;
+        s.water = 0;
+        if(blocked != -1 && ++ways <= Integer.getInteger("qm.ways", 0)){
+            Demand d = before.demands.get(blocked);
+            System.out.println("== " + map + " scene " + id + " round " + round + " " + plan.bp.problems[blocked] + ": " + before.cat.items[d.item].name + " to " + (d.x + before.grid.offX) + "," + (d.y + before.grid.offY) + " size " + d.size);
+            System.out.println(a.draw(before.grid.idx(d.x, d.y), 12));
+        }
+        if(a.errors.isEmpty()) return true;
+        bad++;
+        for(String e : a.errors) broken.merge(e.replaceAll("[0-9]+", "#"), 1, Integer::sum);
+        StringBuilder sb = new StringBuilder("== " + map + " scene " + id + " round " + round + " " + plan.bp.variant);
+        for(int i = 0; i < Math.min(6, a.errors.size()); i++) sb.append("\n   ").append(a.errors.get(i));
+        if(a.where != -1) sb.append('\n').append(a.draw(a.where, only == -1 ? 9 : 60));
+        if(example == null) example = sb.toString();
+        if(bad <= show) System.out.println(sb);
+        return true;
     }
 
     /** Prints what a plan does for the demands. */
@@ -100,14 +117,30 @@ public final class Stress{
             System.out.printf("   demand %d: %s to %d,%d size %d: %s%n", d.id, plan.problem.cat.items[d.item].name, d.x + g.offX, d.y + g.offY, d.size, bp.problems[k]);
         }
         for(Line l : plan.problem.lines) if(l.demand != -1) System.out.println("   before: " + line(plan.problem, l));
-        for(Line l : bp.layout.lines) if(l.demand != -1 || Boolean.getBoolean("qm.lines")) System.out.println("   now:    " + line(plan.problem, l));
+        for(Line l : bp.layout.lines) if(l.demand != -1 || Boolean.getBoolean("qm.lines")) System.out.println("   now:    " + line(plan.problem, l) + (Boolean.getBoolean("qm.lines") ? path(plan.problem, l) : ""));
         for(Blueprint.Water w : bp.waters){
             StringBuilder sb = new StringBuilder("   water: net " + w.net + " " + w.parts.size() + " parts for");
             for(int i : w.drills) sb.append(' ').append(bp.drills.get(i).x + g.offX).append(',').append(bp.drills.get(i).y + g.offY).append(bp.drills.get(i).ghost ? " ghost" : "");
             for(int i : w.thirsty) sb.append(" not ").append(bp.drills.get(i).x + g.offX).append(',').append(bp.drills.get(i).y + g.offY);
+            if(Boolean.getBoolean("qm.lines")){
+                sb.append(": ");
+                for(Placement q : w.parts) sb.append(q.block.name).append(' ').append(q.x + g.offX).append(',').append(q.y + g.offY).append(' ');
+            }
             System.out.println(sb);
         }
         for(SupplyPlanner.Link l : bp.links) System.out.println("   source: net " + l.net + " line " + l.line + " at " + l.pos + (l.core ? " core" : l.outlet != -1 ? " branch" : " trunk " + l.trunk + " at " + l.trunkPos) + " " + l.parts + " removes " + l.removes);
+    }
+
+    /** Where a line turns, crosses or jumps over something. */
+    private static String path(Problem p, Line l){
+        StringBuilder sb = new StringBuilder(" via");
+        for(int k = 0; k < l.length(); k++){
+            boolean turn = k == 0 || k == l.length() - 1 || l.dirs[k] != l.dirs[k - 1];
+            if(!turn && l.roles[k] == Line.BELT) continue;
+            sb.append(' ').append(l.tiles[k] % p.grid.w + p.grid.offX).append(',').append(l.tiles[k] / p.grid.w + p.grid.offY).append(">^<v".charAt(l.dirs[k]));
+            if(l.roles[k] != Line.BELT) sb.append(l.roles[k] == Line.BRIDGE_IN ? "in" : "out");
+        }
+        return sb.toString();
     }
 
     private static String line(Problem p, Line l){
@@ -224,7 +257,7 @@ public final class Stress{
                 }
                 for(Placement o : bp.parts(step, state.treeBelts)){
                     if(bp.stands(o, s)) continue;
-                    if(!p.grid.usable(o.x, o.y, o.block.size) && !(p.grid.zone[p.grid.idx(o.x, o.y)] && p.grid.water[p.grid.idx(o.x, o.y)] > 0 && Set.of("conduit", "liquid-router", "bridge-conduit", "mechanical-pump").contains(o.block.name))) violations.add("builds " + o + " outside of the zone or on something");
+                    if(!p.grid.usable(o.x, o.y, o.block.size) && !(p.grid.zone[p.grid.idx(o.x, o.y)] && p.grid.water[p.grid.idx(o.x, o.y)] > 0 && Set.of("conduit", "liquid-router", "bridge-conduit", "mechanical-pump").contains(o.block.name))) violations.add("builds " + o + (p.grid.zone[p.grid.idx(o.x, o.y)] ? " on something of the player" : " outside of the zone") + " instead of " + s.at(o.x, o.y));
                     s.replace(o);
                 }
                 state = bp.survey(s, state);
@@ -260,10 +293,11 @@ public final class Stress{
         private void tidy(Blueprint bp, Standing s){
             Grid g = p.grid;
             for(Placement q : new ArrayList<>(s.all())){
-                if((q.block == p.cat.junction || q.block == p.cat.bridge) && bp.leaks(q.x, q.y, q.block == p.cat.bridge)) s.remove(q);
+                if(!g.zone[g.idx(q.x, q.y)] && bp.layout.isBelt(q.x, q.y)) continue;
+                if((q.block == p.cat.junction || q.block == p.cat.bridge) && bp.leaks(q.x, q.y, s)) s.remove(q);
                 if(!(q.block instanceof Catalog.Belt)) continue;
                 int x = q.x + Dir.DX[q.rotation], y = q.y + Dir.DY[q.rotation];
-                if(bp.harmful(q.x, q.y, q.rotation, g.in(x, y) && g.accepts[g.idx(x, y)]) || bp.fouled(q.x, q.y, s)) s.remove(q);
+                if(bp.harmful(q.x, q.y, q.rotation, g.in(x, y) && g.accepts[g.idx(x, y)], s) || bp.fouled(q.x, q.y, s)) s.remove(q);
             }
         }
     }

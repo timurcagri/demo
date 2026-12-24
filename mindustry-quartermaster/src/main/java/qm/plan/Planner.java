@@ -367,7 +367,11 @@ public final class Planner{
         Grid g = p.grid;
         Layout l = new Layout(g, sites);
         for(int t : p.handTile) if(t != -1) l.reserve(t % g.w, t / g.w, 1);
-        for(Placement q : p.standing.all()) if(!g.usable(q.x, q.y, q.block.size)) l.keepOnly(q.x, q.y, q.block.size);
+        for(Placement q : p.standing.all()){
+            if(g.usable(q.x, q.y, q.block.size)) continue;
+            l.keepOnly(q.x, q.y, q.block.size);
+            if(q.block == p.cat.junction) l.fix(q.x, q.y);
+        }
         Set<Integer> onLine = new HashSet<>();
         for(Line line : p.lines) for(int t : line.tiles) onLine.add(t);
         for(Placement q : p.standing.all()){
@@ -381,6 +385,10 @@ public final class Planner{
             if(!(q.block instanceof Catalog.Drill)) continue;
             int s = sites.siteAt(q.x, q.y, q.block.size);
             if(s != -1) l.addStanding(s);
+        }
+        for(Placement q : p.standing.all()){
+            if(q.configKind == Placement.ITEM) l.addHands(q.x, q.y, q.configA);
+            else if(q.block == p.cat.underflow || q.block == p.cat.router) l.addHands(q.x, q.y, -1);
         }
         return l;
     }

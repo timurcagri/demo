@@ -510,6 +510,8 @@ public final class LayoutSearch{
             stamp[route.tiles[k]] = stampId;
         }
         if(route.join >= 0 && stamp[route.join] == stampId) return null;
+        Line line = route.line();
+        if(!line.isSimple(g.w)) return null;
         Lane r = new Lane();
         for(int s : raw.sites){
             boolean hit = false;
@@ -525,7 +527,7 @@ public final class LayoutSearch{
         int root = l.rootOf(pf.joinNode(l, tile, d));
         for(int s : r.sites) r.net += sites.rate[s] * extraAt(l, root, sites.item[s]);
         r.net -= prm.beltCost * (lane + pf.cost[tile * 4 + d] / 10.0);
-        r.line = route.line();
+        r.line = line;
         return r;
     }
 

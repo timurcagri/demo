@@ -41,6 +41,11 @@ public final class Placement{
         return dx == 0 && dy == 0 ? this : new Placement(block, x + dx, y + dy, rotation, configKind, configA, configB);
     }
 
+    /** Whether the other one is the same block at the same position with the same settings. */
+    public boolean same(Placement o){
+        return o != null && o.block == block && o.x == x && o.y == y && o.rotation == rotation && o.configKind == configKind && o.configA == configA && o.configB == configB;
+    }
+
     @Override
     public String toString(){
         return block.name + "@" + x + "," + y;

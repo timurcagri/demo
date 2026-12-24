@@ -36,7 +36,7 @@ public final class View{
     /** Picture of the present state; the zone is shared, not copied. */
     public static View of(Agent a){
         View v = new View();
-        v.running = !a.paused;
+        v.running = !a.isStopped();
         v.status = a.status();
         v.zone = a.zone;
         for(Customer c : a.customers){
@@ -51,7 +51,7 @@ public final class View{
             m.status = c.status(a);
             v.marks.add(m);
         }
-        if(v.running) v.upcoming.addAll(a.upcoming(AHEAD));
+        v.upcoming.addAll(a.upcoming(AHEAD));
         double[] income = a.income();
         if(income != null) for(Item i : Vars.content.items()) if(Math.abs(income[i.id]) * 60 >= 0.5) v.income.put(i, (float)(income[i.id] * 60));
         return v;

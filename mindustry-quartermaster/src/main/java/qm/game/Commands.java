@@ -80,11 +80,11 @@ public final class Commands{
             case "start" -> {
                 Agent a = agents.get(team);
                 if(a.zone.isEmpty()) throw new Refusal("Mark an area in which the Quartermaster may build first.");
-                a.paused = false;
+                a.start();
                 return "The Quartermaster is at work.";
             }
             case "stop" -> {
-                agents.get(team).paused = true;
+                agents.get(team).stop();
                 return "The Quartermaster has stopped.";
             }
             case "zone" -> {
@@ -100,7 +100,7 @@ public final class Commands{
                 return value(agents.get(team), command.equals("price"), words);
             }
             case "done" -> {
-                return picks.remove(player) == null ? "You were not pointing at anything." : "Done.";
+                return player == null || picks.remove(player) == null ? "You were not pointing at anything." : "Done.";
             }
             default -> throw new Refusal("There is no command '" + command + "'. Commands:\n" + HELP);
         }
@@ -166,7 +166,7 @@ public final class Commands{
         for(Building b : targets) a.demand(b.tile.x, b.tile.y, item, rate, weight);
         Building first = targets.iterator().next();
         return Agent.name(item) + " will be brought to " + (targets.size() == 1 ? Agent.name(first.block) + " at " + first.tile.x + ", " + first.tile.y : targets.size() + " buildings") + "."
-            + (a.paused ? " The Quartermaster has not been started yet." : "");
+            + (a.isStopped() ? " The Quartermaster has not been started yet." : "");
     }
 
     private String undemand(Agent a, Player player, Deque<String> words){

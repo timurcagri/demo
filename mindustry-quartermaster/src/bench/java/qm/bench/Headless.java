@@ -13,6 +13,9 @@ import mindustry.maps.*;
 import mindustry.net.Net;
 import mindustry.ui.*;
 
+import java.util.concurrent.*;
+import java.util.function.*;
+
 import static mindustry.Vars.*;
 
 /**
@@ -26,11 +29,34 @@ public final class Headless{
         void run() throws Throwable;
     }
 
+    /** Runs something in the engine and ends the process afterwards. */
     public static void run(Body body){
+        Throwable[] error = {null};
+        CountDownLatch done = new CountDownLatch(1);
+        start(body, t -> {
+            error[0] = t;
+            done.countDown();
+        });
+        try{
+            done.await();
+        }catch(InterruptedException ignored){
+        }
+        System.out.flush();
+        if(error[0] != null){
+            error[0].printStackTrace();
+            System.exit(1);
+        }
+        System.exit(0);
+    }
+
+    /**
+     * Starts the engine on a thread of its own, and runs something there as soon as everything has been loaded.
+     *
+     * @param end is told when that is done or has failed; it gets the reason for the latter, else null
+     */
+    public static void start(Body body, Consumer<Throwable> end){
         Log.useColors = false;
         Log.level = Log.LogLevel.warn;
-        Throwable[] error = {null};
-        boolean[] done = {false};
         Fi data = Fi.tempDirectory("quartermaster");
 
         ApplicationCore app = new ApplicationCore(){
@@ -51,31 +77,19 @@ public final class Headless{
             @Override
             public void init(){
                 super.init();
+                Throwable error = null;
                 try{
                     Time.setDeltaProvider(() -> 1f);
                     body.run();
                 }catch(Throwable t){
-                    error[0] = t;
+                    error = t;
                 }
-                done[0] = true;
                 Core.app.exit();
+                data.deleteDirectory();
+                end.accept(error);
             }
         };
-        new HeadlessApplication(app, t -> {
-            error[0] = t;
-            done[0] = true;
-        });
-        try{
-            while(!done[0]) Thread.sleep(5);
-        }catch(InterruptedException ignored){
-        }
-        data.deleteDirectory();
-        System.out.flush();
-        if(error[0] != null){
-            error[0].printStackTrace();
-            System.exit(1);
-        }
-        System.exit(0);
+        new HeadlessApplication(app, end::accept);
     }
 
     /**

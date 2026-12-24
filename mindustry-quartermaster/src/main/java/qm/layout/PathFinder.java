@@ -90,7 +90,7 @@ public final class PathFinder{
         if(sinks.minSpare < 1e9){
             for(int t = 0; t < l.n; t++){
                 int node = l.occ[t] > 0 ? l.node(t) : -1;
-                if(node == -1 || l.role[node] != Line.BELT || l.pure[t] != -1) continue;
+                if(node == -1 || l.role[node] != Line.BELT || l.pure[t] != -1 || l.isFixed(t)) continue;
                 double sp = l.spare(node, sinks.capacity);
                 if(sp < sinks.minSpare) continue;
                 int x = t % g.w, y = t / g.w;
@@ -106,7 +106,7 @@ public final class PathFinder{
         if(sinks.join != null){
             for(int t : sinks.join){
                 int node = l.node(t);
-                if(node == -1 || l.role[node] != Line.BELT) continue;
+                if(node == -1 || l.role[node] != Line.BELT || l.isFixed(t)) continue;
                 for(int d = 0; d < 4; d++){
                     if(d == Dir.opposite(l.dir[node])) continue;
                     int ux = t % g.w - Dir.DX[d], uy = t / g.w - Dir.DY[d];

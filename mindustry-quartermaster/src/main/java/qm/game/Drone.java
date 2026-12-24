@@ -92,9 +92,9 @@ public final class Drone extends AIController{
     private static final float REACH = Vars.itemTransferRange * 0.97f;
 
     /** Time that the unit needs to bring one load from the core to a building. */
-    static double tripSeconds(Unit unit, Building to){
-        CoreBuild core = unit.team.core();
-        double flight = core == null ? 0 : Math.max(0, core.dst(to) - 2 * REACH) / Math.max(0.1, unit.type.speed * 60);
+    static double tripSeconds(UnitType unit, Building to){
+        CoreBuild core = to.team.core();
+        double flight = core == null ? 0 : Math.max(0, core.dst(to) - 2 * REACH) / Math.max(0.1, unit.speed * 60);
         return 2 * (Vars.state.rules.itemDepositCooldown + flight) + IN_FLIGHT / 60 + 0.1;
     }
 

@@ -83,6 +83,8 @@ public final class BlueprintBuilder{
             for(int o = 1; o <= s.depth; o++){
                 int[] t = sideTile(l.g, s.dir, a, o);
                 if(!l.isBuildable(t[0], t[1])) return false;
+                //the products of the factories would get on the belt of a demand
+                for(int d = 0; d < 4; d++) if(l.isPure(t[0] + Dir.DX[d], t[1] + Dir.DY[d])) return false;
             }
         }
         return true;
@@ -137,9 +139,9 @@ public final class BlueprintBuilder{
         }
         addDrills(bp);
         addGhosts(bp);
-        markStraight(bp);
         addLineSlots(bp);
         addCoreSlots(bp, sides);
+        markStraight(bp);
         if(WaterPlanner.possible(cat, tech, stock)) new WaterPlanner(bp, ground, price).plan();
         markWide(bp);
         return bp;
@@ -228,8 +230,14 @@ public final class BlueprintBuilder{
     /** Finds the belts where a junction, left over from a crossing, can stay. */
     private void markStraight(Blueprint bp){
         Layout l = bp.layout;
+        //what factories and gates hand to a junction gets to the other side of it, where somebody may take it who must not get it
+        Placement[] hands = new Placement[g.w * g.h];
+        for(Slot s : bp.lineSlots) for(List<Placement> parts : s.parts) if(parts != null) for(Placement q : parts) cover(hands, q);
+        for(Slot s : bp.coreSlots) for(List<Placement> parts : s.parts) if(parts != null) for(Placement q : parts) cover(hands, q);
+        for(Placement q : ground.all()) cover(hands, q);
         for(int i = 0; i < bp.lineCount; i++){
             Line ln = l.lines.get(i);
+            for(int t : ln.tiles) if(l.isFixed(t) && !l.isCrossing(t)) bp.straight[t] = true;
             for(int k = 1; k < ln.length(); k++){
                 Placement p = ground.at(ln.tiles[k] % g.w, ln.tiles[k] / g.w);
                 if(p == null || p.block != cat.junction || ln.roles[k] != Line.BELT || ln.dirs[k] != ln.dirs[k - 1] || l.isCrossing(ln.tiles[k])) continue;
@@ -237,9 +245,23 @@ public final class BlueprintBuilder{
                 for(Blueprint.Drill d : bp.drills) for(int e = 0; e < d.entries.length; e += 2) fed |= d.entries[e] == i && d.entries[e + 1] == k;
                 for(SupplyPlanner.Link link : bp.links) fed |= link.line == i && link.pos == k;
                 for(int o = 0; o < bp.lineCount; o++) fed |= bp.parent[o] == i && bp.parentPos[o] == k;
+                for(int s = 1; s < 4; s += 2){
+                    int side = ln.dirs[k] + s & 3, x = p.x + Dir.DX[side], y = p.y + Dir.DY[side], ox = p.x - Dir.DX[side], oy = p.y - Dir.DY[side];
+                    if(!l.isPure(ox, oy) && !(g.in(ox, oy) && g.accepts[g.idx(ox, oy)])) continue;
+                    Placement q = g.in(x, y) ? hands[g.idx(x, y)] : null;
+                    fed |= q != null && (!(q.block instanceof Catalog.Belt) || q.rotation == Dir.opposite(side));
+                }
                 if(!fed) bp.straight[ln.tiles[k]] = true;
             }
         }
+    }
+
+    /** Notes on which tiles something stands that passes items on or makes some. */
+    private void cover(Placement[] tiles, Placement q){
+        Catalog.Block b = q.block;
+        boolean gate = b == cat.underflow || b == cat.overflow || b == cat.sorter || b == cat.invertedSorter || b == cat.router || b == cat.bridge || b == cat.unloader || b == cat.junction;
+        if(!gate && !(b instanceof Catalog.Crafter) && !(b instanceof Catalog.Belt)) return;
+        for(int y = q.y; y < q.y + b.size; y++) for(int x = q.x; x < q.x + b.size; x++) if(g.in(x, y)) tiles[g.idx(x, y)] = q;
     }
 
     private static int[] append(int[] a, int v){
@@ -448,6 +470,11 @@ public final class BlueprintBuilder{
             && (k + 1 >= ln.length() || ln.roles[k + 1] != Line.BRIDGE_IN && !bp.layout.isCrossing(ln.tiles[k + 1]));
     }
 
+    /** Whether nothing on the other side of a gate takes items; it would get as many as what is on the side that it is meant for. */
+    private boolean alone(Layout l, int x, int y, int sd){
+        return !l.isBelt(x - Dir.DX[sd], y - Dir.DY[sd]) && !g.isCore(x - Dir.DX[sd], y - Dir.DY[sd]);
+    }
+
     /** @param items what the belt carries; null to look for a factory that stands already */
     private Slot lineSlot(Blueprint bp, int line, int k, int side, boolean[] items, Set<Long> joins){
         boolean standing = items == null;
@@ -468,8 +495,7 @@ public final class BlueprintBuilder{
             if(!fed || !any) continue;
             //the factory covers the tiles beside the gate and the following belts
             int[] corner = beside(tx, ty, d, sd, 0, c.size);
-            //a gate hands items to whatever is on its other side, in turns
-            if(!standing && (l.isBelt(tx - Dir.DX[sd], ty - Dir.DY[sd]) || g.isCore(tx - Dir.DX[sd], ty - Dir.DY[sd]))) continue;
+            if(!standing && !alone(l, tx, ty, sd)) continue;
             if(!standing && (!free(l, corner[0], corner[1], c.size) || touchesPure(l, corner[0], corner[1], c.size))) continue;
             List<Placement> parts = new ArrayList<>();
             parts.add(new Placement(cat.underflow, tx, ty, 0));
@@ -478,7 +504,7 @@ public final class BlueprintBuilder{
                 if(burner == null || burner.power < c.power) continue;
                 int k2 = k + c.size;
                 if(k2 >= ln.length()) continue;
-                boolean ok = standing || gateFits(bp, line, k2, joins);
+                boolean ok = standing || gateFits(bp, line, k2, joins) && alone(l, ln.tiles[k2] % g.w, ln.tiles[k2] / g.w, sd);
                 for(int j = k; ok && j <= k2; j++) ok = ln.dirs[j] == d;
                 int[] gen = beside(tx, ty, d, sd, c.size, 1);
                 boolean fuel = standing;
@@ -556,7 +582,7 @@ public final class BlueprintBuilder{
                     if(from + c.size - 1 < 0 || from > g.coreSize - 1) continue;
                     int[] corner = sideCorner(g, s.dir, from, 1, c.size);
                     Placement here = ground.at(corner[0], corner[1]);
-                    if((here == null || here.block != c) && besidePlayer(corner[0], corner[1], c.size)) continue;
+                    if((here == null || here.block != c) && (besidePlayer(corner[0], corner[1], c.size) || touchesPure(bp.layout, corner[0], corner[1], c.size))) continue;
                     slot.parts[r] = new ArrayList<>(List.of(new Placement(c, corner[0], corner[1], 0)));
                     any = true;
                 }

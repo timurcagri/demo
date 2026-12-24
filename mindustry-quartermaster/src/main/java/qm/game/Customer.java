@@ -113,9 +113,9 @@ public final class Customer{
     }
 
     /** Observes the consumer; to be called regularly with the seconds that have passed. Returns whether something important changed. */
-    boolean watch(Agent agent, Unit unit, double seconds){
+    boolean watch(Agent agent, UnitType unit, double seconds){
         Building b = building(agent), end = b == null ? Vars.world.build(x, y) : b;
-        boolean hungry = end == null || !(end.team == agent.team) || end.acceptStack(item, 1, unit) > 0;
+        boolean hungry = end == null || !(end.team == agent.team) || end.acceptStack(item, 1, null) > 0;
         //a well supplied factory is always full, but it goes on consuming
         boolean busy = b != null && b.block.hasConsumers && b.efficiency > 0;
         hunger += ((hungry || busy ? 1 : 0) - hunger) * Math.min(1, seconds / MEMORY);
@@ -139,10 +139,10 @@ public final class Customer{
     }
 
     /** Most that the building takes at once and that the unit can carry. */
-    int batch(Building b, Unit unit){
+    int batch(Building b, UnitType unit){
         int room = b.block instanceof ItemTurret t && t.ammoTypes.containsKey(item) ? (int)(t.maxAmmo / t.ammoTypes.get(item).ammoMultiplier)
             : b.block instanceof Conveyor ? 3 : b.getMaximumAccepted(item);
-        return Math.max(1, Math.min(room, unit.type.itemCapacity));
+        return Math.max(1, Math.min(room, unit.itemCapacity));
     }
 
     /** Whether the building is going to run out of the item within seconds. */
@@ -153,7 +153,7 @@ public final class Customer{
     }
 
     /** Smallest load that is worth a trip: more customers mean fewer trips to each of them. */
-    int load(Building b, Unit unit, int customers){
+    int load(Building b, UnitType unit, int customers){
         return (int)Math.max(1, Math.min(batch(b, unit) * 0.7, Math.ceil(rate(b) * TRIP_EVERY * Math.max(1, customers / 3.0))));
     }
 
@@ -161,7 +161,7 @@ public final class Customer{
     private static final double TRIP_EVERY = 12;
 
     /** How the planner sees this customer, or null if there is no point in bringing the item there. */
-    Demand demand(Agent agent, Unit unit, int offX, int offY){
+    Demand demand(Agent agent, UnitType unit, int offX, int offY){
         Tile t = Vars.world.tile(x, y);
         Building b = building(agent);
         if(t == null || b != null && !takes(b, item)) return null;

@@ -156,11 +156,23 @@ final class WaterPlanner{
         inherit();
         for(int k = 0; k < MOST_STAGES && grow(); k++);
         bp.waterNets = nets.size();
+        for(int t = 0; t < kind.length; t++) bp.branches[t] = kind[t] == ROUTER;
         bp.waters.sort(Comparator.comparingInt(w -> w.net));
         //what nobody needs any more could leak, so it is taken down
         List<Placement> clears = new ArrayList<>(bp.clears);
-        for(Placement q : ground.all()) if(isPipe(q.block) && kind[g.idx(q.x, q.y)] == NONE) clears.add(q);
+        for(Placement q : ground.all()) if(isPipe(q.block) && (kind[g.idx(q.x, q.y)] == NONE || astray(q))) clears.add(q);
         bp.clears = clears;
+    }
+
+    /**
+     * Whether a bridge of an earlier plan, on a tile where something else is going to be built some time, ends at a pipe of this plan.
+     * The end of a bridge never gives anything to the side from which another bridge arrives.
+     */
+    private boolean astray(Placement q){
+        int x = q.x + q.configA, y = q.y + q.configB;
+        if(q.block != cat.liquidBridge || q.configKind != Placement.LINK || !g.in(x, y)) return false;
+        int t = g.idx(q.x, q.y), end = g.idx(x, y);
+        return kind[end] != NONE && (kind[t] != BRIDGE || to[t] != end);
     }
 
     private int step(int t, int dir, int k){
@@ -184,6 +196,7 @@ final class WaterPlanner{
         List<Integer> pumps = new ArrayList<>();
         for(Placement q : ground.all()) if(q.block == cat.pump) pumps.add(g.idx(q.x, q.y));
         Collections.sort(pumps);
+        boolean[] flows = flows(pumps);
         for(int p : pumps){
             if(netOf[p] != -1) continue;
             Net net = new Net();
@@ -204,7 +217,7 @@ final class WaterPlanner{
                         if(drillOn[u] != -1) drills.add(drillOn[u]);
                         if(netOf[u] == -1 && takes(u, s)) join(u, net, reached);
                     }
-                    if(netOf[u] == -1 && takes(t, Dir.opposite(s)) && hands(u, Dir.opposite(s))) join(u, net, reached);
+                    if(netOf[u] == -1 && flows[u] && takes(t, Dir.opposite(s)) && hands(u, Dir.opposite(s))) join(u, net, reached);
                 }
                 if(end != -1 && netOf[end] == -1 && standing(end) != null && standing(end).block == q.block) join(end, net, reached);
             }
@@ -240,6 +253,31 @@ final class WaterPlanner{
             findRow(net, reached);
             bp.waters.add(w);
         }
+    }
+
+    /** Tiles with something that stands and gets water from one of the pumps. */
+    private boolean[] flows(List<Integer> pumps){
+        boolean[] f = new boolean[g.w * g.h];
+        ArrayDeque<Integer> open = new ArrayDeque<>(pumps);
+        for(int p : pumps) f[p] = true;
+        while(!open.isEmpty()){
+            int t = open.poll();
+            Placement q = standing(t);
+            if(q.block == cat.liquidBridge && q.configKind == Placement.LINK){
+                int end = g.in(q.x + q.configA, q.y + q.configB) ? g.idx(q.x + q.configA, q.y + q.configB) : -1;
+                if(end == -1 || f[end] || standing(end) == null || standing(end).block != q.block) continue;
+                f[end] = true;
+                open.add(end);
+                continue;
+            }
+            for(int s = 0; s < 4; s++){
+                int u = step(t, s, 1);
+                if(u == -1 || f[u] || !hands(t, s) || !takes(u, s)) continue;
+                f[u] = true;
+                open.add(u);
+            }
+        }
+        return f;
     }
 
     /** Whether nothing takes the water from the front of a conduit that stands. */

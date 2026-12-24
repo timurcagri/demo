@@ -41,13 +41,14 @@ public final class Quartermaster extends Mod{
         ExecutorService pool = Executors.newFixedThreadPool(threads, Background.quiet("Quartermaster search"));
         Planner planner = new Planner(pool, threads);
         Agent a = new Agent(team, Zone.ofWorld(), new Background(pool), planner::answer);
-        a.paused = true;
+        a.stop();
         return a;
     }
 
     @Override
     public void init(){
         Events.run(Trigger.afterGameUpdate, this::update);
+        Events.run(Trigger.update, this::prepare);
         Events.on(ResetEvent.class, e -> {
             agents.clear();
             commands.clear();
@@ -80,21 +81,27 @@ public final class Quartermaster extends Mod{
         time = Math.min(time + Time.delta, 6);
         while(time >= 1){
             time--;
-            for(Agent a : List.copyOf(agents.all().list())) update(a);
+            for(Agent a : List.copyOf(agents.all().list())) guarded(a, a::update);
         }
         if(Vars.net.server() && Vars.state.updateId % 30 == 0) publish();
     }
 
+    /** Many players pause the game to think. So do the agents, about what has been marked in the meantime. */
+    private void prepare(){
+        if(Vars.net.client() || !Vars.state.isPaused()) return;
+        for(Agent a : List.copyOf(agents.all().list())) guarded(a, a::prepare);
+    }
+
     /** A mistake in here must not take the game down with it. */
-    private void update(Agent a){
+    private void guarded(Agent a, Runnable work){
         try{
-            a.update();
+            work.run();
         }catch(Exception e){
             Log.err("The Quartermaster of team " + a.team.name + " has a problem", e);
             boolean again = failures.get(a.team, -RELAPSE) > Vars.state.tick - RELAPSE;
             failures.put(a.team, (int)Vars.state.tick);
             if(again){
-                a.paused = true;
+                a.stop();
                 Groups.player.each(p -> p.team() == a.team, p -> p.sendMessage("[scarlet]The Quartermaster has stopped because of an error. The log has the details."));
             }
             a.changed();

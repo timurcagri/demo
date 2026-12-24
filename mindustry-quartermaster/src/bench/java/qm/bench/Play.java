@@ -110,8 +110,13 @@ public final class Play{
             int from = 0;
             //the planner's objective, measured on what really happens
             double discount = 0.7 / seconds, average = 0, served = 0;
+            //time to think before the game begins, as when the player marks the area while the game is paused
+            int lead = Integer.getInteger("qm.prepare", 0);
+            for(agent.preparation = lead; agent.prepares(); brain.tick++) agent.prepare();
+            long offset = brain.tick;
             for(int t = 0; t <= seconds * 60; t++){
-                brain.tick = now[0] = t;
+                now[0] = t;
+                brain.tick = offset + t;
                 agent.update();
                 Headless.tick();
                 customers.update(t);
@@ -160,7 +165,8 @@ public final class Play{
 
     /** Compares the steady state that the model predicts for what stands at the end with what really arrives at the core. */
     private static void check(Agent agent, Customers customers, int t){
-        agent.paused = true;
+        agent.stop();
+        agent.preparation = 0;
         for(int k = 0; k < 120 * 60; k++, t++) step(agent, customers, t);
         Economy.Start state = agent.works().survey(agent.state());
         CoreBuild core = Team.sharded.core();

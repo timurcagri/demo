@@ -28,6 +28,8 @@ public final class Blueprint{
     public final byte[][] wide;
     /** Belt tiles where a junction does the same, because items only pass straight on there; and those where nothing else may stand. */
     public final boolean[] straight, shielded;
+    /** Tiles with a router for water. */
+    public final boolean[] branches;
     /** Belt used at first and belt used for wide tiles; the latter may be null. */
     public final Catalog.Belt basic, fast;
 
@@ -98,6 +100,7 @@ public final class Blueprint{
         wide = new byte[lineCount][];
         straight = new boolean[g.w * g.h];
         shielded = new boolean[g.w * g.h];
+        branches = new boolean[g.w * g.h];
         List<Integer> roots = new ArrayList<>();
         for(int i = 0; i < lineCount; i++){
             Line line = l.lines.get(i);
@@ -141,8 +144,8 @@ public final class Blueprint{
             return is.block instanceof Catalog.Belt c && c.nominal >= b.nominal - 1e-6 && is.rotation == want.rotation;
         }
         if(want.block instanceof Catalog.Drill d) return is.block instanceof Catalog.Drill e && e.size == d.size && (e == d || e.tier >= d.tier);
-        //a router passes water on to the next conduit as well
-        if(want.block == cat.conduit) return is.block == cat.liquidRouter || is.block == want.block && is.rotation == want.rotation;
+        //where pipes branch off later, a router takes the place of the conduit; elsewhere it would only waste water
+        if(want.block == cat.conduit) return is.block == cat.liquidRouter && branches[g.idx(want.x, want.y)] || is.block == want.block && is.rotation == want.rotation;
         if(is.block != want.block) return false;
         if(want.configKind == Placement.NO_CONFIG){
             //the end of a bridge must not lead anywhere else
@@ -312,7 +315,7 @@ public final class Blueprint{
         return below[line] + layout.lines.get(line).length() - pos;
     }
 
-    /** Directions of the planned belts on each tile, one bit each. */
+    /** Directions of the planned belts on each tile, one bit each. The beginning of a bridge does not count, because a belt does not get over what is behind it. */
     private volatile byte[] directions;
     /** Tiles through which items get onto dedicated belts, tiles where such a belt would push items to, ends of bridges, planned gates. */
     private boolean[] dedicated, front, landing, gates;
@@ -333,7 +336,7 @@ public final class Blueprint{
         for(Line line : layout.lines){
             for(int k = 0; k < line.length(); k++){
                 int t = line.tiles[k];
-                all[t] |= (byte)(1 << line.dirs[k]);
+                if(line.roles[k] != Line.BRIDGE_IN) all[t] |= (byte)(1 << line.dirs[k]);
                 landing[t] |= line.roles[k] == Line.BRIDGE_OUT;
                 bridges[t] |= line.roles[k] != Line.BELT;
                 junctions[t] |= layout.isCrossing(t) || straight[t];
@@ -357,7 +360,8 @@ public final class Blueprint{
      */
     private boolean intrudes(int x, int y, int rotation){
         index();
-        if(!g.in(x, y) || gates[g.idx(x, y)]) return false;
+        //outside of the zone it stays in any case, and nothing has been planned beside it
+        if(!g.in(x, y) || gates[g.idx(x, y)] || !g.zone[g.idx(x, y)]) return false;
         if(layout.isPure(x, y)) return true;
         for(int s = 1; s < 4; s += 2){
             int nx = x + Dir.DX[rotation + s & 3], ny = y + Dir.DY[rotation + s & 3];
@@ -373,11 +377,15 @@ public final class Blueprint{
      *
      * @param foreign whether it leads into a building of the player that takes items
      */
-    public boolean harmful(int x, int y, int rotation, boolean foreign){
+    public boolean harmful(int x, int y, int rotation, boolean foreign, Ground ground){
         index();
-        if(g.in(x, y) && (directions[g.idx(x, y)] >> rotation & 1) != 0) return false;
-        if(foreign || g.in(x, y) && front[g.idx(x, y)]) return true;
         int nx = x + Dir.DX[rotation], ny = y + Dir.DY[rotation];
+        if(g.in(x, y) && (directions[g.idx(x, y)] >> rotation & 1) != 0){
+            //it is part of the plan, but what is going to keep it apart from a belt that it crosses may not be there yet
+            Placement next = g.in(nx, ny) && layout.isPure(nx, ny) && layout.isCrossing(g.idx(nx, ny)) ? ground.at(nx, ny) : null;
+            return next != null && next.block instanceof Catalog.Belt && next.rotation != rotation;
+        }
+        if(foreign || g.in(x, y) && front[g.idx(x, y)]) return true;
         if(g.in(nx, ny) && dedicated[g.idx(nx, ny)]) return true;
         for(int s = 0; s < 4; s++){
             nx = x + Dir.DX[s];
@@ -388,12 +396,15 @@ public final class Blueprint{
     }
 
     /**
-     * Whether a junction or bridge on a tile is left over from an earlier plan and touches a belt that is dedicated to one item, or
-     * a building of the player: it passes on whatever a drill or belt beside it hands over.
+     * Whether a junction or bridge that stands on a tile is left over from an earlier plan and touches a belt that is dedicated to one
+     * item, or a building of the player: it passes on whatever a drill or belt beside it hands over. The same goes for a bridge that ends
+     * at one of this plan, which could not give anything to that side any more.
      */
-    public boolean leaks(int x, int y, boolean bridge){
+    public boolean leaks(int x, int y, Ground ground){
         index();
-        if(!g.in(x, y) || (bridge ? bridges : junctions)[g.idx(x, y)]) return false;
+        Placement q = ground.at(x, y);
+        if(q == null || (q.block == cat.bridge ? bridges : junctions)[g.idx(x, y)]) return false;
+        if(q.configKind == Placement.LINK && g.in(x + q.configA, y + q.configB) && bridges[g.idx(x + q.configA, y + q.configB)]) return true;
         for(int s = 0; s < 4; s++){
             int nx = x + Dir.DX[s], ny = y + Dir.DY[s];
             if(g.in(nx, ny) && (dedicated[g.idx(nx, ny)] || front[g.idx(nx, ny)] || g.accepts[g.idx(nx, ny)])) return true;

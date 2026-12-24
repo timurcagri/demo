@@ -68,11 +68,21 @@ public final class Line{
         return tiles.length;
     }
 
-    /** Whether the line passes no tile twice, the one that it ends in included. */
-    public boolean isSimple(){
+    /**
+     * Whether everything on the line goes its way once: it passes no tile twice, the one that it ends in included, and does not come
+     * back beside the end of one of its bridges, which hands items to every belt around it.
+     *
+     * @param w width of the grid
+     */
+    public boolean isSimple(int w){
         for(int i = 0; i < tiles.length; i++){
             if(tiles[i] == join) return false;
             for(int k = i + 1; k < tiles.length; k++) if(tiles[k] == tiles[i]) return false;
+            for(int k = 0; k < tiles.length && roles[i] == BRIDGE_OUT; k++){
+                if(k >= i - 1 && k <= i + 1 || roles[k] == BRIDGE_OUT) continue;
+                int dx = tiles[k] % w - tiles[i] % w, dy = tiles[k] / w - tiles[i] / w;
+                if(Math.abs(dx) + Math.abs(dy) == 1 && dirs[k] != Dir.opposite(Dir.of(dx, dy))) return false;
+            }
         }
         return true;
     }

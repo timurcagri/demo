@@ -76,7 +76,7 @@ final class Events{
                 StringBuilder sb = new StringBuilder();
                 for(int k = 0; k < Integer.parseInt(e[2]) && k < own.size(); k++){
                     sb.append(own.get(k).block.name).append('@').append(own.get(k).tile.x).append(',').append(own.get(k).tile.y).append(' ');
-                    own.get(k).tile.setNet(Blocks.air);
+                    own.get(k).kill();
                 }
                 return sb.toString();
             }

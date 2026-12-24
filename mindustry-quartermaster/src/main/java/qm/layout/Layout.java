@@ -44,8 +44,11 @@ public final class Layout{
     private final boolean[] quiet;
     /** Tiles of buildings that stand, at least partly, outside of the zone: they stay in use, but nothing changes there. */
     private final boolean[] outside;
-    /** Tiles beside the end of a bridge, which hands items to every belt around it. */
+    /** Tiles with a junction that cannot be replaced because it is outside of the zone: it lets a belt through, but takes nothing for it. */
+    private final boolean[] fixed;
+    /** Tiles beside the end of a bridge or something else that hands items to every belt around it. */
     private final boolean[] beside;
+    private final List<int[]> given;
 
     public Layout(Grid g, Sites sites){
         this.g = g;
@@ -65,7 +68,9 @@ public final class Layout{
         beltsOnly = new boolean[n];
         quiet = new boolean[n];
         outside = new boolean[n];
+        fixed = new boolean[n];
         beside = new boolean[n];
+        given = new ArrayList<>();
         for(int y = 0; y < g.h; y++){
             for(int x = 0; x < g.w; x++){
                 if(!g.usable(x, y) || g.isCore(x, y)) occ[g.idx(x, y)] = BLOCKED;
@@ -94,7 +99,10 @@ public final class Layout{
         Arrays.fill(pure, -1);
         beltsOnly = base.beltsOnly;
         quiet = base.quiet;
+        fixed = base.fixed;
         beside = new boolean[n];
+        given = base.given;
+        for(int[] q : given) hands(q[0], q[1], q[2]);
     }
 
     /** Keeps drills and factories away from an area. */
@@ -112,6 +120,15 @@ public final class Layout{
                 if(occ[t] == FREE || occ[t] == BLOCKED) occ[t] = OUTSIDE;
             }
         }
+    }
+
+    /** Tells that a junction stands on a tile and that it is going to stay, whether two belts cross there or not. */
+    public void fix(int x, int y){
+        fixed[g.idx(x, y)] = true;
+    }
+
+    public boolean isFixed(int tile){
+        return fixed[tile];
     }
 
     /** Whether something other than a belt can be placed on the tile. */
@@ -138,6 +155,22 @@ public final class Layout{
         for(Line line : lines) r.addLine(line);
         for(int[] d : drills) if(sites.test(d[0])) r.addStanding(d[0]);
         return r;
+    }
+
+    /**
+     * Tells that something stands on a tile that hands items to every belt beside it, so that no new ones are led past it.
+     *
+     * @param only item that it is made for, or -1; nobody else may give it anything then
+     */
+    private void hands(int x, int y, int only){
+        for(int s = 0; s < 4; s++) if(g.in(x + Dir.DX[s], y + Dir.DY[s])) beside[g.idx(x + Dir.DX[s], y + Dir.DY[s])] = true;
+        if(only != -1) pure[g.idx(x, y)] = only;
+    }
+
+    /** Remembers for all copies that something {@link #hands} out items. */
+    public void addHands(int x, int y, int only){
+        given.add(new int[]{x, y, only});
+        hands(x, y, only);
     }
 
     public void reserve(int x, int y, int size){
@@ -248,14 +281,14 @@ public final class Layout{
         return node < 0 ? -1 : root.get(lineOf[node] - 1);
     }
 
-    /** Whether a line can be placed as it is. */
+    /** Whether a line can be placed as it is. One that leads to a belt that is made for a single item has to be made for it as well. */
     public boolean fits(Line l){
         for(int k = 0; k < l.tiles.length; k++){
             int t = l.tiles[k];
             if(occ[t] == FREE || occ[t] == OUTSIDE) continue;
             if(l.roles[k] != Line.BELT || !crossable(t, l.dirs[k])) return false;
         }
-        return l.join < 0 || node(l.join) != -1 && role[node(l.join)] == Line.BELT;
+        return l.join < 0 || node(l.join) != -1 && role[node(l.join)] == Line.BELT && (pure[l.join] == -1 || pure[l.join] == l.only);
     }
 
     /** Whether a line that fits in keeps its items to itself: no end of a bridge hands any to belts that it does not lead to. */
@@ -333,8 +366,9 @@ public final class Layout{
                 int t = g.idx(x, y);
                 if(pure[t] != -1 && pure[t] != sites.item[s]) return NONE;
                 int node = node(t);
-                if(node == -1 || role[node] == Line.BRIDGE_OUT) continue;
-                //bridges do not take anything from the side that they lead to
+                if(node == -1 || role[node] == Line.BRIDGE_OUT || fixed[t]) continue;
+                //belts and bridges do not take anything from the side that they lead to
+                if(role[node] == Line.BELT && dir[node] == Dir.opposite(side)) continue;
                 if(role[node] == Line.BRIDGE_IN && Dir.of(next[node] % n % g.w - x, next[node] % n / g.w - y) == Dir.opposite(side)) continue;
                 if(pure[t] != -1 && posOf(lineOf[node] - 1, t) >= lines.get(lineOf[node] - 1).open) continue;
                 if(best != NONE && lineOf[best] == lineOf[node]){
@@ -365,7 +399,7 @@ public final class Layout{
                     //a crossing passes on what goes in the direction of one of the two belts
                     if(!isJunction(t) || dir[t] != side && dir[t + n] != side) continue;
                     node = dir[t] == side ? t : t + n;
-                }else if(role[node] == Line.BRIDGE_OUT || dir[node] == Dir.opposite(side)){
+                }else if(role[node] == Line.BRIDGE_OUT || dir[node] == Dir.opposite(side) || fixed[t] && dir[node] != side){
                     continue;
                 }
                 r[count++] = lineOf[node] - 1;

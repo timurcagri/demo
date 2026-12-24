@@ -132,7 +132,13 @@ public final class SupplyPlanner{
         if(p.demands.isEmpty()) return;
         for(Placement q : p.standing.all()) if(q.block instanceof Catalog.Crafter) avoid(q.x, q.y, q.block.size);
         for(Line line : l.lines) if(line.only != -1) guard(l, line);
-        for(Placement q : p.standing.all()) if(q.block == cat.unloader && q.configKind == Placement.ITEM) keep(l, shields(l, g.idx(q.x, q.y), -1), g.idx(q.x, q.y));
+        for(Placement q : p.standing.all()){
+            if(q.block != cat.unloader || q.configKind != Placement.ITEM) continue;
+            for(int s = 0; s < 4; s++){
+                Placement j = p.standing.at(q.x + Dir.DX[s], q.y + Dir.DY[s]);
+                if(j != null && j.block == cat.junction) l.reserve(j.x + Dir.DX[s], j.y + Dir.DY[s], 1);
+            }
+        }
         List<Integer> open = new ArrayList<>();
         for(int i = 0; i < p.demands.size(); i++){
             Demand d = p.demands.get(i);
@@ -272,7 +278,7 @@ public final class SupplyPlanner{
         Line line = route.line();
         line.only = d.item;
         line.demand = d.id;
-        if(!l.fits(line) || !line.isSimple()){
+        if(!l.fits(line) || !line.isSimple(g.w)){
             problems[demand] = NO_WAY;
             return;
         }
@@ -289,6 +295,11 @@ public final class SupplyPlanner{
             planned[t] = new Placement(cat.router, t % g.w, t / g.w, 0);
         }else{
             o.shields = shields(l, door, o.line);
+            if(o.shields == null){
+                //the new belt is in its own way
+                o.door = -1;
+                return;
+            }
             planned[door] = Placement.item(cat.unloader, door % g.w, door / g.w, d.item);
             l.reserve(door % g.w, door / g.w, 1);
             clear(l, door);
@@ -386,6 +397,12 @@ public final class SupplyPlanner{
             boolean consumer = end != null && nx >= end.bx && ny >= end.by && nx < end.bx + end.size && ny < end.by + end.size;
             if(g.emits[g.idx(nx, ny)] && !consumer || q != null && spills(cat, q, item) || r != null && spills(cat, r, item)) return true;
             if(l.isBridgeEnd(nx, ny) && !l.isPure(nx, ny)) return true;
+            //the belt in between is or becomes a junction, which passes on what comes from its other side
+            int fx = nx + Dir.DX[s], fy = ny + Dir.DY[s];
+            if(!l.isBelt(nx, ny) || l.isPure(nx, ny) || !g.in(fx, fy)) continue;
+            q = cover[g.idx(fx, fy)];
+            r = planned[g.idx(fx, fy)];
+            if(q != null && q.block == cat.unloader && spills(cat, q, item) || r != null && r.block == cat.unloader && spills(cat, r, item)) return true;
         }
         return false;
     }
@@ -554,7 +571,9 @@ public final class SupplyPlanner{
             Placement here = cover[t];
             if(here != null && !(here.block instanceof Catalog.Belt) && here.block != cat.junction) return null;
             for(Line o : l.lines) if(o.join == t) return null;
-            if(g.in(ox, oy)){
+            //the belt that is meant to be fed may well get something from there, too
+            boolean same = own != -1 && l.isBelt(ox, oy) && l.lineAt(g.idx(ox, oy)) == own;
+            if(g.in(ox, oy) && !same){
                 Placement q = cover[g.idx(ox, oy)];
                 if(l.isBelt(ox, oy) || g.accepts[g.idx(ox, oy)] || q != null && !(q.block instanceof Catalog.Crafter)) return null;
             }
@@ -748,7 +767,7 @@ public final class SupplyPlanner{
                     c = route(around, v, dir);
                     if(touches(c, taboo)) continue;
                 }
-                if(!c.isSimple()) continue;
+                if(!c.isSimple(g.w)) continue;
             }
             spot = s;
             connector = c;
