@@ -26,7 +26,7 @@ public final class Stress{
             planner.limitVariants = 1;
             planner.repeatable = true;
             Map<String, Integer> problems = new TreeMap<>(), broken = new TreeMap<>();
-            int ways = 0, plans = 0, bad = 0, demands = 0, linked = 0, scenes = 0;
+            int ways = 0, plans = 0, bad = 0, demands = 0, linked = 0, scenes = 0, water = 0;
             for(String map : args){
                 long end = System.currentTimeMillis() + (long)(seconds * 1000 / args.length);
                 Headless.loadMap(map, 1);
@@ -66,6 +66,8 @@ public final class Stress{
                         Problem before = s.p;
                         if(only != -1) describe(plan);
                         Audit a = s.carryOut(plan);
+                        water += s.water;
+                        s.water = 0;
                         if(blocked != -1 && ++ways <= Integer.getInteger("qm.ways", 0)){
                             Demand d = before.demands.get(blocked);
                             System.out.println("== " + map + " scene " + id + " round " + round + " " + plan.bp.problems[blocked] + ": " + before.cat.items[d.item].name + " to " + (d.x + before.grid.offX) + "," + (d.y + before.grid.offY) + " size " + d.size);
@@ -82,7 +84,7 @@ public final class Stress{
                     }
                 }
             }
-            System.out.printf("scenes %d plans %d with errors %d | demands %d with a source %d | problems %s%n", scenes, plans, bad, demands, linked, problems);
+            System.out.printf("scenes %d plans %d with errors %d | extensions of water nets %d | demands %d with a source %d | problems %s%n", scenes, plans, bad, water, demands, linked, problems);
             broken.entrySet().stream().sorted((x, y) -> y.getValue() - x.getValue()).limit(12).forEach(e -> System.out.println("  " + e.getValue() + "x " + e.getKey()));
             pool.shutdownNow();
         });
@@ -98,7 +100,13 @@ public final class Stress{
             System.out.printf("   demand %d: %s to %d,%d size %d: %s%n", d.id, plan.problem.cat.items[d.item].name, d.x + g.offX, d.y + g.offY, d.size, bp.problems[k]);
         }
         for(Line l : plan.problem.lines) if(l.demand != -1) System.out.println("   before: " + line(plan.problem, l));
-        for(Line l : bp.layout.lines) if(l.demand != -1) System.out.println("   now:    " + line(plan.problem, l));
+        for(Line l : bp.layout.lines) if(l.demand != -1 || Boolean.getBoolean("qm.lines")) System.out.println("   now:    " + line(plan.problem, l));
+        for(Blueprint.Water w : bp.waters){
+            StringBuilder sb = new StringBuilder("   water: net " + w.net + " " + w.parts.size() + " parts for");
+            for(int i : w.drills) sb.append(' ').append(bp.drills.get(i).x + g.offX).append(',').append(bp.drills.get(i).y + g.offY).append(bp.drills.get(i).ghost ? " ghost" : "");
+            for(int i : w.thirsty) sb.append(" not ").append(bp.drills.get(i).x + g.offX).append(',').append(bp.drills.get(i).y + g.offY);
+            System.out.println(sb);
+        }
         for(SupplyPlanner.Link l : bp.links) System.out.println("   source: net " + l.net + " line " + l.line + " at " + l.pos + (l.core ? " core" : l.outlet != -1 ? " branch" : " trunk " + l.trunk + " at " + l.trunkPos) + " " + l.parts + " removes " + l.removes);
     }
 
@@ -125,6 +133,8 @@ public final class Stress{
         final Random r;
         Problem p;
         int ids;
+        /** Extensions of water nets that stand. */
+        int water;
         /** What stood beside buildings of the player when they were put there. */
         final Set<Placement> excused = new HashSet<>();
 
@@ -157,6 +167,7 @@ public final class Stress{
             for(int dy = 0; dy < size; dy++) for(int dx = 0; dx < size; dx++){
                 g.free[g.idx(x + dx, y + dy)] = false;
                 g.accepts[g.idx(x + dx, y + dy)] = true;
+                g.water[g.idx(x + dx, y + dy)] = 0;
             }
             return t;
         }
@@ -211,9 +222,9 @@ public final class Stress{
                     Placement q = s.at(o.x, o.y);
                     if(q != null && q.block instanceof Catalog.Drill) s.remove(q);
                 }
-                for(Placement o : bp.parts(step, state.treeFast)){
+                for(Placement o : bp.parts(step, state.treeBelts)){
                     if(bp.stands(o, s)) continue;
-                    if(!p.grid.usable(o.x, o.y, o.block.size)) violations.add("builds " + o + " outside of the zone or on something");
+                    if(!p.grid.usable(o.x, o.y, o.block.size) && !(p.grid.zone[p.grid.idx(o.x, o.y)] && p.grid.water[p.grid.idx(o.x, o.y)] > 0 && Set.of("conduit", "liquid-router", "bridge-conduit", "mechanical-pump").contains(o.block.name))) violations.add("builds " + o + " outside of the zone or on something");
                     s.replace(o);
                 }
                 state = bp.survey(s, state);
@@ -223,6 +234,8 @@ public final class Stress{
             Audit a = new Audit(p, s.all(), excused);
             a.errors.addAll(violations);
             a.compare(bp, state);
+            a.water(bp, state);
+            for(int k = 0; k < bp.waterNets; k++) water += state.waterDone[k];
 
             Problem n = new Problem();
             n.cat = p.cat;
@@ -247,7 +260,7 @@ public final class Stress{
         private void tidy(Blueprint bp, Standing s){
             Grid g = p.grid;
             for(Placement q : new ArrayList<>(s.all())){
-                if((q.block == p.cat.junction || q.block == p.cat.bridge) && bp.leaks(q.x, q.y)) s.remove(q);
+                if((q.block == p.cat.junction || q.block == p.cat.bridge) && bp.leaks(q.x, q.y, q.block == p.cat.bridge)) s.remove(q);
                 if(!(q.block instanceof Catalog.Belt)) continue;
                 int x = q.x + Dir.DX[q.rotation], y = q.y + Dir.DY[q.rotation];
                 if(bp.harmful(q.x, q.y, q.rotation, g.in(x, y) && g.accepts[g.idx(x, y)]) || bp.fouled(q.x, q.y, s)) s.remove(q);

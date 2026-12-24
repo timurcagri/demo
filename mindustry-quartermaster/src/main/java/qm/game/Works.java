@@ -17,8 +17,8 @@ import java.util.*;
 /** Connects a blueprint with the world: what of it stands, and which orders would build the rest. Game thread only. */
 public final class Works implements Blueprint.Ground{
     public final Blueprint bp;
-    /** Which trees have fast belts, as of the last survey. */
-    private boolean[] fast;
+    /** Which trees have fast belts and where, as of the last survey. */
+    private int[] belts;
     private final Team team;
     private final Grid g;
     private final Catalog cat;
@@ -55,7 +55,7 @@ public final class Works implements Blueprint.Ground{
         if(c == null) return null;
         Object config = b.config();
         if(config instanceof Item i) return Placement.item(c, x, y, i.id);
-        if(config instanceof Point2 q && b instanceof ItemBridge.ItemBridgeBuild) return Placement.link(c, x, y, 0, q.x, q.y);
+        if(config instanceof Point2 q && b instanceof ItemBridge.ItemBridgeBuild i && i.link != -1) return Placement.link(c, x, y, 0, q.x, q.y);
         return new Placement(c, x, y, b.block.rotate ? b.rotation : 0);
     }
 
@@ -102,13 +102,13 @@ public final class Works implements Blueprint.Ground{
     /** Reads the state of the blueprint from the world. */
     public Economy.Start survey(Economy.Start like){
         Economy.Start s = bp.survey(this, like);
-        fast = s.treeFast;
+        belts = s.treeBelts;
         return s;
     }
 
     /** What a step still has to build. The step may belong to a ground plan that has been replaced in the meantime. */
     public List<Placement> missing(Economy.Step s){
-        return missing(bp.parts(s, fast));
+        return missing(bp.parts(s, belts));
     }
 
     /** All buildings of the agent within the grid. */

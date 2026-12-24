@@ -104,7 +104,9 @@ public final class CatalogReader{
         c.unloader = rules.allowCoreUnloaders ? simple(Blocks.unloader) : null;
         c.conduit = simple(Blocks.conduit);
         c.liquidRouter = simple(Blocks.liquidRouter);
+        c.liquidBridge = simple(Blocks.bridgeConduit);
         c.bridgeRange = ((ItemBridge)Blocks.itemBridge).range;
+        c.liquidBridgeRange = ((ItemBridge)Blocks.bridgeConduit).range;
         c.unloaderRate = 60.0 / ((Unloader)Blocks.unloader).speed;
         return c;
     }

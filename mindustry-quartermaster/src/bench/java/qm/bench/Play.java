@@ -151,7 +151,7 @@ public final class Play{
             if(Boolean.getBoolean("qm.maps")) customers.maps();
             if(Boolean.getBoolean("qm.world")) System.out.println(Customers.map(core.tile.x, core.tile.y, radius + 1));
             if(Boolean.getBoolean("qm.show")) PlanDemo.describe(open ? first : agent.plan());
-            if(System.getProperty("qm.image") != null) LayoutDemo.render(agent.plan().bp.layout, cat, new java.io.File(System.getProperty("qm.image") + "-" + map.replace('/', '-') + ".png"));
+            if(System.getProperty("qm.image") != null) LayoutDemo.render(agent.plan().bp.layout, agent.plan().bp, cat, new java.io.File(System.getProperty("qm.image") + "-" + map.replace('/', '-') + ".png"));
             System.out.printf("unit: building %.1fs mining %.1fs carrying %.1fs flushed %d mined %s | thinking %.1fs%n", agent.drone().building / 60.0, agent.drone().mining / 60.0, agent.drone().carrying / 60.0, agent.flushed, Arrays.toString(Arrays.copyOf(agent.drone().mined, 10)), brain.spent);
             if(events.outside + events.harmed > 0) System.out.println("RULES BROKEN: " + events.outside + " outside of the zone, " + events.harmed + " buildings of the player lost");
             pool.shutdownNow();
@@ -194,6 +194,9 @@ public final class Play{
                 names.add(b.block.name + "@" + b.tile.x + "," + b.tile.y + " core pair " + bp.coreSlots.get(i).pair + (state.coreSlotPanels[i] ? " panels" : ""));
             }
         }
+        boolean[] wet = new boolean[drills.size()];
+        int[] done = state.waterDone.clone();
+        for(Blueprint.Water w : bp.waters) if(done[w.net]-- > 0) for(int d : w.drills) wet[d] = true;
         double[] got = customers.got();
         double[] power = new double[works.size()];
         float[] progress = new float[works.size()];
@@ -221,11 +224,11 @@ public final class Play{
                 Blueprint.Drill d = bp.drills.get(i);
                 int own = d.line == -1 ? -1 : bp.treeOf[d.line];
                 if(own != tree || drills.get(i) == null) continue;
-                double rate = d.rates[state.drillLevel[i]];
+                double rate = d.rates[state.drillLevel[i]] * (wet[i] ? d.levels[state.drillLevel[i]].waterBoost : 1);
                 raw += rate;
-                sb.append(String.format(" %s@%d,%d:%.2f line %d/%d%s", Vars.content.item(d.item).name, d.x + bp.g.offX, d.y + bp.g.offY, rate, d.line, d.pos, full.get(i) > 60 ? " BLOCKED " + full.get(i) / 36 + "%" : ""));
+                sb.append(String.format(" %s@%d,%d:%.2f line %d/%d%s%s", Vars.content.item(d.item).name, d.x + bp.g.offX, d.y + bp.g.offY, rate, d.line, d.pos, full.get(i) > 60 ? " BLOCKED " + full.get(i) / 36 + "%" : "", wet[i] ? " water" : ""));
             }
-            if(raw > 0) System.out.printf("tree %d%s raw %.2f capacity %.2f:%s%n", tree, tree >= 0 ? " root line " + bp.rootLine[tree] : "", raw, tree < 0 ? 0 : (state.treeFast[tree] ? bp.fast : bp.basic).capacity, sb);
+            if(raw > 0) System.out.printf("tree %d%s raw %.2f capacity %.2f:%s%n", tree, tree >= 0 ? " root line " + bp.rootLine[tree] : "", raw, tree < 0 ? 0 : (state.treeBelts[tree] > 0 ? bp.fast : bp.basic).capacity, sb);
         }
         for(int i = 0; i < runs.length; i++) System.out.printf("factory %s: %.0f%% busy, output blocked %d%%, without input %d%%%s%n", names.get(i), 100 * runs[i] * ((mindustry.world.blocks.production.GenericCrafter)works.get(i).block).craftTime / 3600, blocked[i] / 36, hungry[i] / 36, works.get(i).power == null ? "" : String.format(", power %.0f%%", 100 * power[i]));
         StringBuilder sb = new StringBuilder("steady state, model/reality per minute:");

@@ -57,7 +57,7 @@ public final class WorldScanner{
                     int fx = x + Geometry.d4x(t.build.rotation), fy = y + Geometry.d4y(t.build.rotation);
                     if(g.in(fx, fy)) g.fed[g.idx(fx, fy)] = true;
                 }
-                g.water[i] = t.floor().liquidDrop == Liquids.water && (t.block() == Blocks.air || mine != null && mine.owns(t));
+                if(t.floor().liquidDrop == Liquids.water && (mine != null && mine.owns(t) || t.block() == Blocks.air && Build.validPlaceIgnoreUnits(Blocks.mechanicalPump, team, t.x, t.y, 0, true, true))) g.water[i] = t.floor().liquidMultiplier;
             }
         }
         return g;

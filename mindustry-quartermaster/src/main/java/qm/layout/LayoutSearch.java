@@ -37,6 +37,8 @@ public final class LayoutSearch{
         public Refinery beside, atCore;
         /** Weight of the two: 0 when factories can only stand beside belts, towards 1 when the core can feed them. */
         public double coreShare = 0;
+        /** Items per second that factories at the core can get without any of the plan's drills. */
+        public double[] supply;
         public int iterations = 400;
         public long millis = 2500;
         public Clock clock = new Clock(true);
@@ -73,6 +75,7 @@ public final class LayoutSearch{
         siteCost = new double[sites.n];
         for(int s = 0; s < sites.n; s++) siteCost[s] = (Prices.worth(sites.drill[s].cost, prm.price) + sites.drill[s].power * prm.powerCost) * prm.costRate;
         zero = new double[prm.price.length];
+        core = new double[prm.price.length];
         tileCost = new int[g.w * g.h];
         double[] tileValue = new double[g.w * g.h];
         for(int s = 0; s < sites.n; s++){
@@ -97,7 +100,7 @@ public final class LayoutSearch{
         Clock clock = prm.clock;
         long begin = clock.now(), total = prm.millis * 1000000L;
         Layout cur = copy(base, null);
-        for(Line line : lines) if(cur.fits(line)) cur.addLine(line);
+        for(Line line : lines) if(cur.fits(line) && cur.separate(line)) cur.addLine(line);
         for(int d : drills) place(cur, d);
         construct(cur, 0);
         clock.spend(4 * ITERATION);
@@ -148,7 +151,7 @@ public final class LayoutSearch{
             for(double[] f : l.delivered) if(f != null) b += prm.beside.value(f);
             v += b * (1 - prm.coreShare);
         }
-        if(prm.atCore != null) v += prm.atCore.value(l.out) * prm.coreShare;
+        if(prm.atCore != null) v += prm.atCore.value(atCore(l)) * prm.coreShare;
         return v;
     }
 
@@ -176,7 +179,7 @@ public final class LayoutSearch{
         if(extra.length < m + 1) extra = new double[m * 2 + 4][n];
         Arrays.fill(extraMax, 0);
         Arrays.fill(extraCore, 0);
-        if(prm.atCore != null) prm.atCore.marginal(l.out, 0.8, extraCore);
+        if(prm.atCore != null) prm.atCore.marginal(atCore(l), 0.8, extraCore);
         for(int i = 0; i <= m; i++){
             double[] f = i < m ? l.delivered.get(i) : zero;
             if(f == null) continue;
@@ -189,7 +192,13 @@ public final class LayoutSearch{
         }
     }
 
-    private final double[] zero;
+    private final double[] zero, core;
+
+    /** Everything that factories at the core can use, in items per second. */
+    private double[] atCore(Layout l){
+        for(int i = 0; i < core.length; i++) core[i] = l.out[i] + (prm.supply == null ? 0 : prm.supply[i]);
+        return core;
+    }
 
     /** Added value per item per second on the tree that a node or join tile belongs to. */
     private double extraAt(Layout l, int root, int item){

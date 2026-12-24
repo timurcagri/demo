@@ -58,14 +58,15 @@ public final class LayoutDemo{
                     }
                 }
                 System.out.printf("%-26s %-16s score %.3f iterations %d in %.1fs lines %d drills %d belts %d value %.0f%% of ore potential |%s%n", map, level, ls.bestScore, ls.iterationsDone, sec, l.lines.size(), l.drills.size(), l.beltCount(), 100 * got / potential, sb);
-                if(out != null) render(l, cat, new File(out + "-" + level + ".png"));
+                if(out != null) render(l, null, cat, new File(out + "-" + level + ".png"));
             }
         });
     }
 
     static final Map<String, Color> COLORS = Map.of("copper", new Color(0xd99d73), "lead", new Color(0x8c7fa9), "sand", new Color(0xf7cba4), "coal", new Color(0x272727), "titanium", new Color(0x8da1e3), "thorium", new Color(0xf9a3c7), "scrap", new Color(0x777777));
 
-    static void render(Layout l, Catalog cat, File file) throws IOException{
+    /** @param bp blueprint whose water supply is drawn as well, may be null */
+    static void render(Layout l, qm.plan.Blueprint bp, Catalog cat, File file) throws IOException{
         Grid g = l.g;
         int s = 10;
         BufferedImage img = new BufferedImage(g.w * s, g.h * s, BufferedImage.TYPE_INT_RGB);
@@ -75,7 +76,7 @@ public final class LayoutDemo{
             for(int x = 0; x < g.w; x++){
                 int i = g.idx(x, y);
                 Color base = !g.free[i] ? new Color(0x30303a) : g.zone[i] ? new Color(0x5a5a62) : new Color(0x45454d);
-                if(g.water[i]) base = !g.free[i] ? new Color(0x1f3a70) : g.zone[i] ? new Color(0x3f62a8) : new Color(0x2f4d88);
+                if(g.water[i] > 0) base = !g.free[i] ? new Color(0x1f3a70) : g.zone[i] ? new Color(0x3f62a8) : new Color(0x2f4d88);
                 int sy = (g.h - 1 - y) * s;
                 c.setColor(base);
                 c.fillRect(x * s, sy, s, s);
@@ -116,6 +117,32 @@ public final class LayoutDemo{
                     c.drawLine(cx - dx[d] * 4, cy - dy[d] * 4, cx + dx[d] * 4, cy + dy[d] * 4);
                     c.drawLine(cx + dx[d] * 4, cy + dy[d] * 4, cx + dx[d] * 1 + dy[d] * 3, cy + dy[d] * 1 + dx[d] * 3);
                     c.drawLine(cx + dx[d] * 4, cy + dy[d] * 4, cx + dx[d] * 1 - dy[d] * 3, cy + dy[d] * 1 - dx[d] * 3);
+                }
+            }
+        }
+        if(bp != null) for(qm.plan.Blueprint.Water w : bp.waters){
+            c.setColor(new Color(0x3fa7ff));
+            for(int i : w.drills){
+                qm.plan.Blueprint.Drill d = bp.drills.get(i);
+                c.setStroke(new BasicStroke(2));
+                c.drawRect(d.x * s + 3, (g.h - d.y - d.size) * s + 3, d.size * s - 7, d.size * s - 7);
+            }
+            for(qm.plan.Placement p : w.parts){
+                int cx = p.x * s + s / 2, cy = (g.h - 1 - p.y) * s + s / 2;
+                c.setColor(new Color(0x9fd8ff));
+                c.setStroke(new BasicStroke(1.6f));
+                if(p.block == cat.pump){
+                    c.setColor(new Color(0x00ffe0));
+                    c.fillOval(cx - 4, cy - 4, 8, 8);
+                }else if(p.block == cat.liquidRouter){
+                    c.fillRect(cx - 3, cy - 3, 6, 6);
+                }else if(p.block == cat.conduit){
+                    int d = p.rotation;
+                    c.drawLine(cx - dx[d] * 4, cy - dy[d] * 4, cx + dx[d] * 4, cy + dy[d] * 4);
+                    c.fillOval(cx + dx[d] * 3 - 2, cy + dy[d] * 3 - 2, 4, 4);
+                }else{
+                    c.drawOval(cx - 3, cy - 3, 6, 6);
+                    if(p.configKind == qm.plan.Placement.LINK) c.drawLine(cx, cy, cx + p.configA * s, cy - p.configB * s);
                 }
             }
         }

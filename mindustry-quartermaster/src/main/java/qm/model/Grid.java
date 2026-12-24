@@ -12,8 +12,8 @@ public final class Grid{
     public final boolean[] free;
     /** Player allowed the agent to build here. */
     public final boolean[] zone;
-    /** Liquid tiles where a water pump can stand. */
-    public final boolean[] water;
+    /** What a pump gets on the tile, relative to shallow water; 0 where there is no water or where nothing can stand on it. */
+    public final float[] water;
     /** Tiles of buildings of the player that hand items to whatever is beside them. */
     public final boolean[] emits;
     /** Tiles of buildings of the player that take items from whatever is beside them. */
@@ -32,7 +32,7 @@ public final class Grid{
         java.util.Arrays.fill(ore, (short)-1);
         free = new boolean[w * h];
         zone = new boolean[w * h];
-        water = new boolean[w * h];
+        water = new float[w * h];
         emits = new boolean[w * h];
         accepts = new boolean[w * h];
         fed = new boolean[w * h];

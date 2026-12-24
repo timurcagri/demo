@@ -273,6 +273,7 @@ public final class Agent{
             case Economy.FAST_BELT -> name(CatalogReader.block(bp.fast));
             case Economy.LINE_FACTORY, Economy.CORE_FACTORY -> name(CatalogReader.block(cat.crafters.get(s.variant)));
             case Economy.CORE_UPGRADE -> name(CatalogReader.block(s.core));
+            case Economy.WATER -> "water for drills";
             default -> "supply of " + name(Vars.content.item(bp.layout.lines.get(bp.links.get(s.object).line).only));
         };
     }
@@ -464,7 +465,7 @@ public final class Agent{
             p.stock = ahead.state.stock;
             for(int k = 0; k < p.stock.length; k++) p.stock[k] = Math.max(p.stock[k], -50);
             int dx = plan.bp.g.offX - p.grid.offX, dy = plan.bp.g.offY - p.grid.offY;
-            for(int k = 0; k < ahead.count; k++) for(Placement o : plan.bp.parts(line.get(k), ahead.state.treeFast)) p.standing.replace(o.shift(dx, dy));
+            for(int k = 0; k < ahead.count; k++) for(Placement o : plan.bp.parts(line.get(k), ahead.state.treeBelts)) p.standing.replace(o.shift(dx, dy));
             p.lines = plan.bp.lines(ahead.state, p.grid, true);
             p.plannedLines = plan.bp.lines(ahead.state, p.grid, false);
             for(int k = 0; k < plan.bp.drills.size(); k++) if(ahead.state.drillLevel[k] == -1) p.plannedDrills.add(plan.bp.drills.get(k).placement(0).shift(dx, dy));
@@ -827,7 +828,7 @@ public final class Agent{
                 int x = b.tile.x - g.offX, y = b.tile.y - g.offY;
                 if(works.bp.harmful(x, y, c.rotation, c.next != null && !owns(c.next)) || !removing && works.bp.fouled(x, y, works)) demolish(b);
             }else if(b.block == CatalogReader.block(cat.junction) || b.block == CatalogReader.block(cat.bridge)){
-                if(works.bp.leaks(b.tile.x - works.bp.g.offX, b.tile.y - works.bp.g.offY)) demolish(b);
+                if(works.bp.leaks(b.tile.x - works.bp.g.offX, b.tile.y - works.bp.g.offY, b.block == CatalogReader.block(cat.bridge))) demolish(b);
             }
         }
     }

@@ -212,6 +212,10 @@ public final class SupplyPlanner{
             problems[demand] = g.usable(d.x, d.y) ? "the tile is not free" : "the tile is outside of the zone";
             return;
         }
+        if(d.size == 0 && spoiled(l, d.x, d.y, d.item, null)){
+            problems[demand] = "something beside the tile would add other items";
+            return;
+        }
         if(d.size > 0 && !accessible(d)){
             problems[demand] = "the zone does not reach the building";
             return;
@@ -357,23 +361,41 @@ public final class SupplyPlanner{
     /** @param end consumer that may be beside the tile, or null */
     private int cost(Layout l, int x, int y, int item, Demand end){
         int c = tileCost[g.idx(x, y)];
-        if(c >= PathFinder.INF || g.fed[g.idx(x, y)]) return PathFinder.INF;
+        if(c >= PathFinder.INF || spoiled(l, x, y, item, end)) return PathFinder.INF;
         if(l.drillOn(x, y) != -1) c += DRILL;
         for(int s = 0; s < 4; s++){
             int nx = x + Dir.DX[s], ny = y + Dir.DY[s];
             if(!g.in(nx, ny)) continue;
-            Placement q = cover[g.idx(nx, ny)], r = planned[g.idx(nx, ny)];
-            boolean consumer = end != null && nx >= end.bx && ny >= end.by && nx < end.bx + end.size && ny < end.by + end.size;
-            if(g.emits[g.idx(nx, ny)] && !consumer || q != null && spills(q, item) || r != null && spills(r, item)) return PathFinder.INF;
-            if(l.isBridgeEnd(nx, ny) && !l.isPure(nx, ny)) return PathFinder.INF;
+            Placement q = cover[g.idx(nx, ny)];
             if(foreign(l, nx, ny, item)) c += q != null && q.block instanceof Catalog.Drill ? STANDING_DRILL : DRILL;
         }
         return c;
     }
 
+    /**
+     * Whether something beside a tile, or a belt of the player that leads there, would put other items on a belt.
+     *
+     * @param end consumer that may be beside the tile, or null
+     */
+    private boolean spoiled(Layout l, int x, int y, int item, Demand end){
+        if(g.fed[g.idx(x, y)]) return true;
+        for(int s = 0; s < 4; s++){
+            int nx = x + Dir.DX[s], ny = y + Dir.DY[s];
+            if(!g.in(nx, ny)) continue;
+            Placement q = cover[g.idx(nx, ny)], r = planned[g.idx(nx, ny)];
+            boolean consumer = end != null && nx >= end.bx && ny >= end.by && nx < end.bx + end.size && ny < end.by + end.size;
+            if(g.emits[g.idx(nx, ny)] && !consumer || q != null && spills(cat, q, item) || r != null && spills(cat, r, item)) return true;
+            if(l.isBridgeEnd(nx, ny) && !l.isPure(nx, ny)) return true;
+        }
+        return false;
+    }
+
     /** Whether a building of the agent hands other items to its neighbours. Drills are left out, because they can be removed. */
-    private boolean spills(Placement q, int item){
-        if(q.block instanceof Catalog.Crafter) return true;
+    static boolean spills(Catalog cat, Placement q, int item){
+        if(q.block instanceof Catalog.Crafter c){
+            for(int i = 0; i < c.out.length; i++) if(i != item && c.out[i] > 0) return true;
+            return false;
+        }
         if(q.block == cat.unloader) return q.configKind != Placement.ITEM || q.configA != item;
         //a sorter hands everything but its own item to its sides
         return q.block == cat.sorter || q.block == cat.router || q.block == cat.underflow || q.block == cat.overflow || q.block == cat.invertedSorter || q.block == cat.bridge;

@@ -115,7 +115,7 @@ public final class BlueprintBuilder{
     }
 
     /** @param ground what stands already */
-    public Blueprint build(Layout l, List<Side> sides, boolean fastBelts, Standing ground, SupplyPlanner supply){
+    public Blueprint build(Layout l, List<Side> sides, boolean fastBelts, Standing ground, SupplyPlanner supply, double[] price){
         this.ground = ground;
         panels = new PanelPlanner(l, panel, ground);
         gates.clear();
@@ -138,9 +138,10 @@ public final class BlueprintBuilder{
         addDrills(bp);
         addGhosts(bp);
         markStraight(bp);
-        markWide(bp);
         addLineSlots(bp);
         addCoreSlots(bp, sides);
+        if(WaterPlanner.possible(cat, tech, stock)) new WaterPlanner(bp, ground, price).plan();
+        markWide(bp);
         return bp;
     }
 
@@ -253,27 +254,36 @@ public final class BlueprintBuilder{
 
     /** Finds the belt tiles that need the faster belt when every drill has reached its final level. */
     private void markWide(Blueprint bp){
-        double[][] flow = new double[bp.lineCount][];
-        for(int i = 0; i < bp.lineCount; i++) flow[i] = new double[bp.wide[i].length];
-        for(Blueprint.Drill d : bp.drills){
-            double r = d.rates[d.rates.length - 1];
-            for(int l = d.line, p = d.pos; l != -1; p = bp.parentPos[l], l = bp.parent[l]){
-                for(int k = p; k < flow[l].length; k++) flow[l][k] += r;
-            }
-        }
+        if(bp.fast == null) return;
+        boolean[] wet = new boolean[bp.drills.size()];
+        for(Blueprint.Water w : bp.waters) for(int d : w.drills) wet[d] = true;
         double[] need = new double[bp.nets];
         for(SupplyPlanner.Outlet o : bp.outlets) need[o.net] += o.rate;
-        for(SupplyPlanner.Outlet o : bp.outlets) Arrays.fill(flow[o.line], need[o.net]);
-        for(int i = 0; i < bp.lineCount; i++){
-            for(int k = 0; k < flow[i].length; k++) bp.wide[i][k] = flow[i][k] > bp.basic.capacity * 1.02;
+        for(byte level = 2; level > 0; level--){
+            double[][] flow = new double[bp.lineCount][];
+            for(int i = 0; i < bp.lineCount; i++) flow[i] = new double[bp.wide[i].length];
+            for(int i = 0; i < wet.length; i++){
+                Blueprint.Drill d = bp.drills.get(i);
+                double r = d.rates[d.rates.length - 1];
+                if(level == 2 && wet[i]) r *= d.levels[d.levels.length - 1].waterBoost;
+                for(int l = d.line, p = d.pos; l != -1; p = bp.parentPos[l], l = bp.parent[l]){
+                    for(int k = p; k < flow[l].length; k++) flow[l][k] += r;
+                }
+            }
+            for(SupplyPlanner.Outlet o : bp.outlets) Arrays.fill(flow[o.line], need[o.net]);
+            //a tree with a bottleneck outside of the zone cannot be upgraded
+            boolean[] stuck = new boolean[bp.treeCount];
+            for(int pass = 0; pass < 2; pass++){
+                for(int i = 0; i < bp.lineCount; i++){
+                    int[] tiles = bp.layout.lines.get(i).tiles;
+                    for(int k = 0; k < tiles.length; k++){
+                        if(flow[i][k] <= bp.basic.capacity * 1.02) continue;
+                        if(pass == 0) stuck[bp.treeOf[i]] |= !g.usable(tiles[k] % g.w, tiles[k] / g.w);
+                        else if(!stuck[bp.treeOf[i]]) bp.wide[i][k] = level;
+                    }
+                }
+            }
         }
-        //a tree with a bottleneck outside of the zone cannot be upgraded
-        boolean[] stuck = new boolean[bp.treeCount];
-        for(int i = 0; i < bp.lineCount; i++){
-            int[] tiles = bp.layout.lines.get(i).tiles;
-            for(int k = 0; k < tiles.length; k++) if(bp.wide[i][k] && !g.usable(tiles[k] % g.w, tiles[k] / g.w)) stuck[bp.treeOf[i]] = true;
-        }
-        for(int i = 0; i < bp.lineCount; i++) if(stuck[bp.treeOf[i]]) Arrays.fill(bp.wide[i], false);
     }
 
     //region factories beside belts

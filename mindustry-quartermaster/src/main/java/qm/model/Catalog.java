@@ -141,10 +141,10 @@ public final class Catalog{
     /** Ordered by capacity. */
     public List<Core> cores = new ArrayList<>();
     public Block junction, bridge, router, sorter, invertedSorter, underflow, overflow, unloader;
-    public Block conduit, liquidRouter;
+    public Block conduit, liquidRouter, liquidBridge;
     public Pump pump;
     /** Number of tiles between two bridge ends, plus one. */
-    public int bridgeRange = 4;
+    public int bridgeRange = 4, liquidBridgeRange = 4;
     /** Items per second moved by one unloader. */
     public double unloaderRate = 11;
     /** Fraction of the cost returned when something is taken down. */
@@ -159,7 +159,7 @@ public final class Catalog{
     private List<Block> all(){
         List<Block> out = new ArrayList<>();
         for(List<? extends Block> l : List.of(drills, belts, crafters, generators, nodes, storages, cores)) out.addAll(l);
-        for(Block b : new Block[]{junction, bridge, router, sorter, invertedSorter, underflow, overflow, unloader, conduit, liquidRouter, pump}) if(b != null) out.add(b);
+        for(Block b : new Block[]{junction, bridge, router, sorter, invertedSorter, underflow, overflow, unloader, conduit, liquidRouter, liquidBridge, pump}) if(b != null) out.add(b);
         return out;
     }
 
@@ -185,7 +185,7 @@ public final class Catalog{
             //which smaller cores exist does not matter, and depends on the one that stands
             if(b instanceof Core c && c != cores.get(cores.size() - 1)) continue;
             sb.append(b.id).append(Arrays.toString(b.cost)).append(b.buildSeconds);
-            if(b instanceof Drill d) sb.append(Arrays.toString(d.secondsPerItem));
+            if(b instanceof Drill d) sb.append(Arrays.toString(d.secondsPerItem)).append(d.water).append(d.waterBoost);
             if(b instanceof Generator g) sb.append(g.power);
             if(b instanceof Core c) sb.append(Arrays.toString(c.unit.mineRate));
         }

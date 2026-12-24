@@ -24,8 +24,8 @@ public final class Blueprint{
     /** Root line per tree. */
     public final int[] rootLine;
     public final int treeCount;
-    /** Tiles that carry more than an entry level belt can take once everything is built. */
-    public final boolean[][] wide;
+    /** Tiles that carry more than an entry level belt can take once everything is built: 1, or 2 if it takes water to get that far. */
+    public final byte[][] wide;
     /** Belt tiles where a junction does the same, because items only pass straight on there; and those where nothing else may stand. */
     public final boolean[] straight, shielded;
     /** Belt used at first and belt used for wide tiles; the latter may be null. */
@@ -45,6 +45,9 @@ public final class Blueprint{
     public final List<SupplyPlanner.Outlet> outlets = new ArrayList<>();
     public final List<SupplyPlanner.Link> links = new ArrayList<>();
     public int nets;
+    /** Water for the drills. Extensions of the same net of pipes are neighbours in the list and have to be built in its order. */
+    public final List<Water> waters = new ArrayList<>();
+    public int waterNets;
     /** Why no belt can lead to a demand, or null; per demand. */
     public String[] problems = {};
     /** Buildings of the agent that have to go right away, because they are on a demand tile or would put other items into a consumer. */
@@ -72,6 +75,15 @@ public final class Blueprint{
         }
     }
 
+    /** An extension of a net of pipes. */
+    public static final class Water{
+        public int net;
+        /** What belongs to it, in the order of construction: against the flow, so that nothing leaks, and the pumps at last. */
+        public final List<Placement> parts = new ArrayList<>();
+        /** Drills that get water from then on, and those that are connected as well although there is not enough for them yet. */
+        public int[] drills = {}, thirsty = {};
+    }
+
     public Blueprint(Layout l, Catalog cat, Catalog.Belt basic, Catalog.Belt fast, double[] siteScale){
         layout = l;
         g = l.g;
@@ -83,7 +95,7 @@ public final class Blueprint{
         parentPos = new int[lineCount];
         treeOf = new int[lineCount];
         below = new int[lineCount];
-        wide = new boolean[lineCount][];
+        wide = new byte[lineCount][];
         straight = new boolean[g.w * g.h];
         shielded = new boolean[g.w * g.h];
         List<Integer> roots = new ArrayList<>();
@@ -96,7 +108,7 @@ public final class Blueprint{
                 roots.add(i);
                 below[i] = 0;
             }
-            wide[i] = new boolean[line.length()];
+            wide[i] = new byte[line.length()];
         }
         //parents always precede the lines that join them
         for(int i = 0; i < lineCount; i++){
@@ -129,8 +141,16 @@ public final class Blueprint{
             return is.block instanceof Catalog.Belt c && c.nominal >= b.nominal - 1e-6 && is.rotation == want.rotation;
         }
         if(want.block instanceof Catalog.Drill d) return is.block instanceof Catalog.Drill e && e.size == d.size && (e == d || e.tier >= d.tier);
+        //a router passes water on to the next conduit as well
+        if(want.block == cat.conduit) return is.block == cat.liquidRouter || is.block == want.block && is.rotation == want.rotation;
         if(is.block != want.block) return false;
-        return want.configKind == Placement.NO_CONFIG || is.configKind == want.configKind && is.configA == want.configA && is.configB == want.configB;
+        if(want.configKind == Placement.NO_CONFIG){
+            //the end of a bridge must not lead anywhere else
+            if(want.block != cat.bridge && want.block != cat.liquidBridge || is.configKind != Placement.LINK) return true;
+            Placement next = ground.at(is.x + is.configA, is.y + is.configB);
+            return next == null || next.block != is.block;
+        }
+        return is.configKind == want.configKind && is.configA == want.configA && is.configB == want.configB;
     }
 
     boolean stand(List<Placement> parts, Ground ground){
@@ -164,22 +184,22 @@ public final class Blueprint{
             s.demandCarry = like.demandCarry;
             s.carrying = like.carrying.clone();
         }
-        boolean[] slow = new boolean[treeCount], any = new boolean[treeCount];
+        boolean[][] slow = new boolean[3][treeCount], any = new boolean[3][treeCount];
         for(int l = 0; l < lineCount; l++){
             int k = layout.lines.get(l).length();
             //a line works from the last gap on, provided that the line it ends in works
             if(parent[l] == -1 || s.lineBuilt[parent[l]] <= parentPos[l]){
-                while(k > 0 && stands(belt(l, k - 1, false), ground)){
+                while(k > 0 && stands(belt(l, k - 1, 0), ground)){
                     k--;
-                    if(fast != null && wide[l][k]){
-                        any[treeOf[l]] = true;
-                        if(!stands(belt(l, k, true), ground)) slow[treeOf[l]] = true;
+                    if(wide[l][k] > 0){
+                        any[wide[l][k]][treeOf[l]] = true;
+                        if(!stands(belt(l, k, 2), ground)) slow[wide[l][k]][treeOf[l]] = true;
                     }
                 }
             }
             s.lineBuilt[l] = k;
         }
-        for(int k = 0; k < treeCount; k++) s.treeFast[k] = any[k] && !slow[k];
+        for(int k = 0; k < treeCount; k++) s.treeBelts[k] = slow[1][k] ? 0 : any[2][k] && !slow[2][k] ? 2 : any[1][k] ? 1 : 0;
         for(int i = 0; i < drills.size(); i++){
             Drill d = drills.get(i);
             if(d.line != -1 && s.lineBuilt[d.line] > d.pos) continue;
@@ -212,6 +232,18 @@ public final class Blueprint{
             SupplyPlanner.Link k = links.get(i);
             s.linkDone[i] = s.lineBuilt[k.line] <= k.pos && (k.trunk == -1 || s.lineBuilt[k.trunk] <= k.trunkPos) && stand(k.parts, ground) && gone(k.removes, ground);
         }
+        for(int i = waters.size() - 1; i >= 0; i--){
+            //from the last one to the first, so that the first gap of each net decides
+            Water w = waters.get(i);
+            List<Placement> missing = new ArrayList<>();
+            for(Placement p : w.parts) if(!stands(p, ground)) missing.add(p);
+            if(missing.isEmpty()){
+                s.waterDone[w.net]++;
+            }else{
+                s.waterDone[w.net] = 0;
+                s.waterRest[w.net] = missing;
+            }
+        }
         return s;
     }
 
@@ -225,7 +257,10 @@ public final class Blueprint{
         List<Line> out = new ArrayList<>();
         for(int l = 0; l < lineCount; l++){
             Line line = layout.lines.get(l);
-            int from = built ? state.lineBuilt[l] : 0, end = built ? line.length() : state.lineBuilt[l], n = 0;
+            //a crossing with nothing before it is only there for the other belt
+            int begin = state.lineBuilt[l];
+            while(line.demand == -1 && begin < line.length() && layout.isCrossing(line.tiles[begin])) begin++;
+            int from = built ? begin : 0, end = built ? line.length() : begin, n = 0;
             if(line.demand != -1){
                 //belts to demands are kept or given up as a whole
                 if(!built || !started(l, state)) continue;
@@ -281,6 +316,8 @@ public final class Blueprint{
     private volatile byte[] directions;
     /** Tiles through which items get onto dedicated belts, tiles where such a belt would push items to, ends of bridges, planned gates. */
     private boolean[] dedicated, front, landing, gates;
+    /** Tiles where a bridge or a junction is planned, or where a junction may stay. */
+    private boolean[] bridges, junctions;
 
     private void index(){
         if(directions != null) return;
@@ -289,6 +326,8 @@ public final class Blueprint{
         front = new boolean[all.length];
         landing = new boolean[all.length];
         gates = new boolean[all.length];
+        bridges = new boolean[all.length];
+        junctions = new boolean[all.length];
         for(Slot s : lineSlots) for(List<Placement> parts : s.parts) if(parts != null) gates(parts);
         for(SupplyPlanner.Link k : links) gates(k.parts);
         for(Line line : layout.lines){
@@ -296,8 +335,10 @@ public final class Blueprint{
                 int t = line.tiles[k];
                 all[t] |= (byte)(1 << line.dirs[k]);
                 landing[t] |= line.roles[k] == Line.BRIDGE_OUT;
+                bridges[t] |= line.roles[k] != Line.BELT;
+                junctions[t] |= layout.isCrossing(t) || straight[t];
                 //junctions pass everything on, possibly to a dedicated belt behind them
-                dedicated[t] |= line.only != -1 || layout.isCrossing(t) || straight[t];
+                dedicated[t] |= line.only != -1 || junctions[t];
             }
             int t = line.tiles[line.length() - 1], d = line.dirs[line.length() - 1], x = t % g.w + Dir.DX[d], y = t / g.w + Dir.DY[d];
             if(line.join == Line.DEMAND && g.in(x, y)) front[g.idx(x, y)] = true;
@@ -350,9 +391,9 @@ public final class Blueprint{
      * Whether a junction or bridge on a tile is left over from an earlier plan and touches a belt that is dedicated to one item, or
      * a building of the player: it passes on whatever a drill or belt beside it hands over.
      */
-    public boolean leaks(int x, int y){
+    public boolean leaks(int x, int y, boolean bridge){
         index();
-        if(!g.in(x, y) || directions[g.idx(x, y)] != 0) return false;
+        if(!g.in(x, y) || (bridge ? bridges : junctions)[g.idx(x, y)]) return false;
         for(int s = 0; s < 4; s++){
             int nx = x + Dir.DX[s], ny = y + Dir.DY[s];
             if(g.in(nx, ny) && (dedicated[g.idx(nx, ny)] || front[g.idx(nx, ny)] || g.accepts[g.idx(nx, ny)])) return true;
@@ -378,24 +419,24 @@ public final class Blueprint{
     }
 
     /** Everything that a step needs, in the order in which it should be built. Parts that already stand are included. */
-    public List<Placement> parts(Economy.Step s, boolean[] treeFast){
+    public List<Placement> parts(Economy.Step s, int[] treeBelts){
         List<Placement> out = new ArrayList<>();
         switch(s.type){
             case Economy.NEW, Economy.UPGRADE -> {
                 Drill d = drills.get(s.object);
                 out.add(d.placement(s.variant));
                 if(d.power != null && d.power[s.variant] != null) out.addAll(d.power[s.variant]);
-                path(d.line, d.pos, treeFast, out);
+                path(d.line, d.pos, treeBelts, out);
             }
             case Economy.FAST_BELT -> {
                 for(int l = 0; l < lineCount; l++){
                     if(treeOf[l] != s.object) continue;
-                    for(int k = wide[l].length - 1; k >= 0; k--) if(wide[l][k]) out.add(belt(l, k, true));
+                    for(int k = wide[l].length - 1; k >= 0; k--) if(wide[l][k] > 0 && wide[l][k] <= s.variant) out.add(belt(l, k, s.variant));
                 }
             }
             case Economy.LINE_FACTORY -> {
                 Slot slot = lineSlots.get(s.object);
-                path(slot.line, slot.pos, treeFast, out);
+                path(slot.line, slot.pos, treeBelts, out);
                 //gates interrupt the belt while they are being built, so they come last
                 for(int k = slot.parts[s.variant].size() - 1; k >= 0; k--) out.add(slot.parts[s.variant].get(k));
             }
@@ -408,26 +449,31 @@ public final class Blueprint{
             }
             case Economy.DEMAND -> {
                 SupplyPlanner.Link k = links.get(s.object);
-                if(k.trunk != -1) path(k.trunk, k.trunkPos, treeFast, out);
-                path(k.line, k.pos, treeFast, out);
+                if(k.trunk != -1) path(k.trunk, k.trunkPos, treeBelts, out);
+                path(k.line, k.pos, treeBelts, out);
                 out.addAll(k.parts);
             }
+            case Economy.WATER -> out.addAll(waters.get(s.object).parts);
             default -> {}
         }
         return out;
     }
 
     /** Belts from a tile to the sink. */
-    private void path(int l, int p, boolean[] treeFast, List<Placement> out){
+    private void path(int l, int p, int[] treeBelts, List<Placement> out){
         while(l != -1){
-            for(int k = p; k < layout.lines.get(l).length(); k++) out.add(belt(l, k, treeFast[treeOf[l]]));
+            for(int k = p; k < layout.lines.get(l).length(); k++) out.add(belt(l, k, treeBelts[treeOf[l]]));
             p = parentPos[l];
             l = parent[l];
         }
     }
 
-    /** The block that belongs on a belt tile. */
-    public Placement belt(int line, int pos, boolean upgraded){
+    /**
+     * The block that belongs on a belt tile.
+     *
+     * @param level which of the {@link #wide} tiles have the faster belt: 0 none, 1 those that need it without water, 2 all
+     */
+    public Placement belt(int line, int pos, int level){
         Line l = layout.lines.get(line);
         int t = l.tiles[pos], x = t % g.w, y = t / g.w;
         byte role = l.roles[pos];
@@ -437,6 +483,6 @@ public final class Blueprint{
         }
         if(role == Line.BRIDGE_OUT) return new Placement(cat.bridge, x, y, 0);
         if(layout.isCrossing(t)) return new Placement(cat.junction, x, y, 0);
-        return new Placement(upgraded && fast != null && wide[line][pos] ? fast : basic, x, y, l.dirs[pos]);
+        return new Placement(wide[line][pos] > 0 && wide[line][pos] <= level ? fast : basic, x, y, l.dirs[pos]);
     }
 }

@@ -63,7 +63,7 @@ public final class Dump{
         sb.append(",\"crafters\":[").append(cat.crafters.stream().map(c -> block(c) + ",\"holds\":" + Vars.content.block(c.id).itemCapacity + ",\"power\":" + c.power + ",\"in\":" + Arrays.toString(c.in) + ",\"out\":" + Arrays.toString(c.out) + "}").collect(Collectors.joining(","))).append("]");
         sb.append(",\"generators\":[").append(cat.generators.stream().map(b -> block(b) + ",\"power\":" + b.power + ",\"burn\":" + b.burn + ",\"fuel\":" + Arrays.toString(b.fuel) + "}").collect(Collectors.joining(","))).append("]");
         int water = 0;
-        for(int i = 0; i < g.w * g.h; i++) if(g.water[i] && g.zone[i]) water++;
+        for(int i = 0; i < g.w * g.h; i++) if(g.water[i] > 0 && g.zone[i]) water++;
         if(cat.pump != null) sb.append(",\"pump\":").append(block(cat.pump)).append(",\"perTile\":").append(cat.pump.perTile).append(",\"tiles\":").append(water).append("}");
         if(cat.unloader != null) sb.append(",\"unloader\":").append(block(cat.unloader)).append(",\"rate\":").append(cat.unloaderRate).append("}");
         sb.append(",\"carry\":{\"load\":").append(p.core.unit.itemCapacity).append(",\"cooldown\":").append(Vars.state.rules.itemDepositCooldown).append("}");

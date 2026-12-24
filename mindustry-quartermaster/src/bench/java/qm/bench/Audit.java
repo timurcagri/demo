@@ -128,6 +128,118 @@ final class Audit{
         }
     }
 
+    //region water
+
+    /** Follows the water from the pumps and checks that every drill gets what it has been promised, and that nothing is lost on the way. */
+    void water(Blueprint bp, Economy.Start state){
+        //pipes that stand for something that is not finished may be open
+        Set<Integer> unfinished = new HashSet<>();
+        Set<Placement> known = new HashSet<>();
+        int[] left = state.waterDone.clone();
+        for(Blueprint.Water w : bp.waters){
+            if(left[w.net]-- <= 0){
+                for(Placement q : w.parts) unfinished.add(g.idx(q.x, q.y));
+                //if pipes of the extension stand already, its drills share the water until there are enough pumps
+                for(int i : w.drills) known.add(cover[g.idx(bp.drills.get(i).x, bp.drills.get(i).y)]);
+            }
+            for(int i : w.thirsty) known.add(cover[g.idx(bp.drills.get(i).x, bp.drills.get(i).y)]);
+        }
+        //which pumps feed the same things, as a forest of tiles
+        int[] group = new int[g.w * g.h];
+        for(int t = 0; t < group.length; t++) group[t] = t;
+        Map<Integer, Set<Placement>> drinks = new HashMap<>();
+        List<Placement> pumps = new ArrayList<>();
+        Set<Placement> all = new LinkedHashSet<>();
+        for(Placement q : cover) if(q != null) all.add(q);
+        for(Placement q : all){
+            if(q.block != cat.pump) continue;
+            pumps.add(q);
+            int from = g.idx(q.x, q.y);
+            if(g.water[from] <= 0) error(from, "a pump stands on dry land");
+            Set<Integer> been = new HashSet<>(Set.of(from));
+            ArrayDeque<Integer> open = new ArrayDeque<>(been);
+            while(!open.isEmpty()){
+                int t = open.poll();
+                join(group, from, t);
+                Placement p = cover[t];
+                if(p.block == cat.liquidBridge && p.configKind == Placement.LINK && linked(p)){
+                    int e = g.idx(p.x + p.configA, p.y + p.configB);
+                    if(been.add(e)) open.add(e);
+                    continue;
+                }
+                for(int s = 0; s < 4; s++){
+                    int x = t % g.w + Dir.DX[s], y = t / g.w + Dir.DY[s];
+                    if(p.block == cat.conduit && s != p.rotation || p.block == cat.liquidBridge && arrives(p, s) || !g.in(x, y)) continue;
+                    int n = g.idx(x, y);
+                    Placement o = cover[n];
+                    if(o == null){
+                        if(p.block == cat.conduit && player[n] == 0 && g.free[n] && !g.isCore(x, y) && g.zone[t] && !unfinished.contains(t)) error(t, "a conduit leaks");
+                        continue;
+                    }
+                    if(o.block instanceof Catalog.Drill d && d.water > 0) drinks.computeIfAbsent(from, k -> new HashSet<>()).add(o);
+                    boolean takes = o.block == cat.liquidRouter || o.block == cat.conduit && o.rotation != Dir.opposite(s)
+                        || o.block == cat.liquidBridge && !(o.configKind == Placement.LINK && linked(o) && direction(o.configA, o.configB) == Dir.opposite(s));
+                    //what ends a bridge takes nothing but what comes over it
+                    if(o.block == cat.liquidBridge && !(o.configKind == Placement.LINK && linked(o))) takes = false;
+                    if(takes && been.add(n)) open.add(n);
+                }
+            }
+        }
+        Map<Integer, Double> flow = new HashMap<>(), need = new HashMap<>();
+        Map<Placement, Integer> served = new HashMap<>();
+        for(Placement q : pumps){
+            int from = g.idx(q.x, q.y);
+            for(Placement d : drinks.getOrDefault(from, Set.of())){
+                Integer other = served.putIfAbsent(d, from);
+                if(other != null) join(group, from, other);
+            }
+        }
+        for(Placement q : pumps) flow.merge(find(group, g.idx(q.x, q.y)), g.water[g.idx(q.x, q.y)] * cat.pump.perTile, Double::sum);
+        //a drill that is not part of the plan has nowhere to put its items, and one that is full does not use any water
+        Set<Placement> working = new HashSet<>();
+        for(int i = 0; i < bp.drills.size(); i++) if(state.drillLevel[i] >= 0) working.add(cover[g.idx(bp.drills.get(i).x, bp.drills.get(i).y)]);
+        for(var e : served.entrySet()) if(working.contains(e.getKey()) && !known.contains(e.getKey())) need.merge(find(group, e.getValue()), ((Catalog.Drill)e.getKey().block).water, Double::sum);
+        int[] done = state.waterDone.clone();
+        for(Blueprint.Water w : bp.waters){
+            if(done[w.net]-- <= 0) continue;
+            for(int i : w.drills){
+                if(state.drillLevel[i] < 0) continue;
+                Blueprint.Drill d = bp.drills.get(i);
+                int t = g.idx(d.x, d.y);
+                Integer from = served.get(cover[t]);
+                if(from == null) error(t, "no water for a drill");
+                else if(flow.get(find(group, from)) < need.getOrDefault(find(group, from), 0.0) * 0.89) error(t, String.format("only %.2f of %.2f water for a drill of net %d", flow.get(find(group, from)) * 60, need.get(find(group, from)) * 60, w.net));
+            }
+        }
+    }
+
+    private boolean linked(Placement p){
+        int x = p.x + p.configA, y = p.y + p.configB;
+        return g.in(x, y) && cover[g.idx(x, y)] != null && cover[g.idx(x, y)].block == p.block;
+    }
+
+    /** Whether something comes over a bridge that ends here from a direction. */
+    private boolean arrives(Placement p, int s){
+        for(int k = 1; k <= cat.liquidBridgeRange; k++){
+            int x = p.x + Dir.DX[s] * k, y = p.y + Dir.DY[s] * k;
+            if(!g.in(x, y)) return false;
+            Placement o = cover[g.idx(x, y)];
+            if(o != null && o.block == p.block && o.configKind == Placement.LINK && x + o.configA == p.x && y + o.configB == p.y) return true;
+        }
+        return false;
+    }
+
+    private static int find(int[] group, int t){
+        while(group[t] != t) t = group[t] = group[group[t]];
+        return t;
+    }
+
+    private static void join(int[] group, int a, int b){
+        group[find(group, a)] = find(group, b);
+    }
+
+    //endregion
+
     private void checkFactory(List<Placement> parts){
         for(Placement q : parts) if(q.block instanceof Catalog.Crafter && idle.contains(g.idx(q.x, q.y))) error(g.idx(q.x, q.y), "nothing takes what " + q + " makes");
     }

@@ -258,6 +258,22 @@ public final class Layout{
         return l.join < 0 || node(l.join) != -1 && role[node(l.join)] == Line.BELT;
     }
 
+    /** Whether a line that fits in keeps its items to itself: no end of a bridge hands any to belts that it does not lead to. */
+    boolean separate(Line l){
+        for(int k = 0; k < l.tiles.length; k++){
+            int t = l.tiles[k], x = t % g.w, y = t / g.w;
+            if(occ[t] <= FREE && beside[t]) return false;
+            if(l.roles[k] != Line.BRIDGE_OUT) continue;
+            if(mustBeQuiet(x, y)) return false;
+            for(int s = 0; s < 4; s++){
+                int nx = x + Dir.DX[s], ny = y + Dir.DY[s];
+                boolean way = s == l.dirs[k] || k > 0 && s == Dir.opposite(l.dirs[k - 1]);
+                if(isPure(nx, ny) || !way && takes(nx, ny, s)) return false;
+            }
+        }
+        return true;
+    }
+
     /** Smallest spare capacity between a node and its sink. */
     double spare(int node, double capacity){
         double s = capacity;

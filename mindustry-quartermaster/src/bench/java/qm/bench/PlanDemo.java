@@ -35,7 +35,7 @@ public final class PlanDemo{
             Catalog cat = p.problem.cat;
             System.out.println(map + " stock " + Inspect.vec(cat, p.problem.stock) + " values " + Inspect.vec(cat, only(p.price, p.problem.oreTiles(), cat)));
             describe(p);
-            if(args.length > 4) LayoutDemo.render(p.bp.layout, cat, new File(args[4] + "-" + map.replace('/', '-') + ".png"));
+            if(args.length > 4) LayoutDemo.render(p.bp.layout, p.bp, cat, new File(args[4] + "-" + map.replace('/', '-') + ".png"));
             pool.shutdownNow();
         });
     }
@@ -55,6 +55,11 @@ public final class PlanDemo{
         Map<String, Integer> kinds = new TreeMap<>();
         for(Blueprint.Drill d : p.bp.drills) kinds.merge(cat.items[d.item].name + " " + d.levels[d.levels.length - 1].name, 1, Integer::sum);
         System.out.println("  drills " + kinds);
+        for(int n = 0; n < p.bp.waterNets; n++){
+            StringBuilder w = new StringBuilder("  water net " + n + ":");
+            for(Blueprint.Water o : p.bp.waters) if(o.net == n) w.append(' ').append(o.drills.length).append('/').append(o.parts.size()).append('(').append(o.parts.stream().filter(q -> q.block == cat.pump).count()).append(')');
+            System.out.println(w + " drills/parts(pumps) per stage");
+        }
         eco.simulate(p.seq, p.seq.length, null);
         String last = "";
         int run = 0;

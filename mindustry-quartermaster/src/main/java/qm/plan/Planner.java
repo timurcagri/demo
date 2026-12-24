@@ -147,6 +147,7 @@ public final class Planner{
         if(best == null) return null;
         //where the new plan uses a tile it replaces what is there anyway
         for(Placement q : leftovers) if(best.bp.layout.occ[p.grid.idx(q.x, q.y)] <= Layout.FREE) clears.add(q);
+        clears.addAll(best.bp.clears);
         best.bp.clears = clears;
         long passed = repeatable ? (layoutTime + roughTime) * count / threads : System.currentTimeMillis() - begin;
         long left = Math.max(100, millis - passed);
@@ -204,6 +205,7 @@ public final class Planner{
         if(!sides.isEmpty()){
             prm.atCore = new Refinery(cat, recipes, price, prm.costRate);
             prm.coreShare = 0.6;
+            prm.supply = supply(p);
         }
         double[] need = cat.zero();
         prm.need = need;
@@ -231,7 +233,7 @@ public final class Planner{
         Plan plan = new Plan();
         plan.problem = p;
         plan.price = price;
-        plan.bp = new BlueprintBuilder(p.grid, cat, tech, p.stock).build(l, sides, true, p.standing, supply);
+        plan.bp = new BlueprintBuilder(p.grid, cat, tech, p.stock).build(l, sides, true, p.standing, supply, price);
         if(next != null) plan.bp.coreUpgrades.add(next);
         plan.bp.variant = v.toString();
         plan.start = start(p, plan.bp);
@@ -242,6 +244,16 @@ public final class Planner{
         plan.value = r.value;
         plan.evaluations = r.evaluations;
         return plan;
+    }
+
+    /** Items per second that the core can spare without any drills: what others bring, and what is there, spread over the time ahead. */
+    private static double[] supply(Problem p){
+        double[] r = p.cat.zero();
+        for(int i = 0; i < r.length; i++){
+            r[i] = Math.max(0, p.stock[i] - (p.reserve == null ? 0 : p.reserve[i])) / p.horizon;
+            if(p.otherIncome != null) r[i] += Math.max(0, p.otherIncome[i]);
+        }
+        return r;
     }
 
     /** How much more the ground plan values items that are in demand, relative to their price. */
@@ -273,8 +285,8 @@ public final class Planner{
     }
 
     /**
-     * Makes the player's demands possible: what the agent has built on a demand tile, or beside a consumer that would get other
-     * items from it, is given up. Returns what has to be taken down for that.
+     * Makes the player's demands possible: what the agent has built on a demand tile, or beside a tile or consumer that would get
+     * other items from it, is given up. Returns what has to be taken down for that.
      */
     private static List<Placement> vacate(Problem p, Tech tech){
         List<Placement> out = new ArrayList<>();
@@ -283,15 +295,16 @@ public final class Planner{
         for(Demand d : p.demands){
             boolean tile = d.size == 0;
             if(tile && !SupplyPlanner.available(p, tech, d.item)) continue;
+            int bx = tile ? d.x : d.bx, by = tile ? d.y : d.by, size = Math.max(1, d.size);
             for(Placement q : new ArrayList<>(p.standing.all())){
-                boolean belt = q.block instanceof Catalog.Belt || q.block == p.cat.junction;
+                if(q.block instanceof Catalog.Belt || q.block == p.cat.junction) continue;
+                //on it, or edge to edge
+                boolean x = q.x < bx + size && bx < q.x + q.block.size, y = q.y < by + size && by < q.y + q.block.size;
+                boolean touches = x && (q.y + q.block.size == by || by + size == q.y) || y && (q.x + q.block.size == bx || bx + size == q.x);
                 if(tile){
-                    if(belt || d.x < q.x || d.y < q.y || d.x >= q.x + q.block.size || d.y >= q.y + q.block.size) continue;
+                    if(!(x && y) && !(touches && SupplyPlanner.spills(p.cat, q, d.item))) continue;
                 }else{
-                    //edge to edge
-                    boolean x = q.x < d.bx + d.size && d.bx < q.x + q.block.size, y = q.y < d.by + d.size && d.by < q.y + q.block.size;
-                    boolean touches = x && (q.y + q.block.size == d.by || d.by + d.size == q.y) || y && (q.x + q.block.size == d.bx || d.bx + d.size == q.x);
-                    if(belt || !touches) continue;
+                    if(!touches) continue;
                     if(q.block instanceof Catalog.Drill c && (!Sites.dominant(g, p.cat, c, q.x, q.y, ground) || ground[0] == d.item)) continue;
                     if(q.block instanceof Catalog.Crafter c && c.out[d.item] > 0) continue;
                     if(q.configKind == Placement.ITEM && q.configA == d.item || q.block instanceof Catalog.Generator || q.configKind == Placement.LINK) continue;
