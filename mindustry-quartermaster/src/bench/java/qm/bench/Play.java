@@ -75,6 +75,8 @@ public final class Play{
             planner.verbose = Boolean.getBoolean("qm.verbose");
             planner.limitVariants = Integer.getInteger("qm.variants", 99);
             planner.repeatable = Boolean.parseBoolean(System.getProperty("qm.repeatable", "true"));
+            planner.limitLayouts = Integer.getInteger("qm.layouts", Integer.MAX_VALUE);
+            Baseline rule = System.getProperty("qm.rule") == null ? null : Baseline.valueOf(System.getProperty("qm.rule").toUpperCase(Locale.ROOT));
             ChargedBrain brain = new ChargedBrain();
             brain.slowdown = slowdown;
             int[] now = {0};
@@ -82,7 +84,7 @@ public final class Play{
                 Agent a = new Agent(team, Zone.ofWorld(), brain, q -> {
                     if(planner.repeatable) brain.nominal = q.millis / 1000.0;
                     q.millis = (long)(q.millis * slowdown);
-                    return planner.answer(q);
+                    return rule == null ? planner.answer(q) : rule.answer(planner, q);
                 });
                 a.horizon = Double.parseDouble(System.getProperty("qm.horizon", "600"));
                 a.firstBudget = Double.parseDouble(System.getProperty("qm.first", open ? "3" : "1"));

@@ -156,8 +156,8 @@ public final class Planner{
         return polish(best, best.start, best.seq, left);
     }
 
-    /** Largest number of competing variants to try. */
-    public int limitVariants = Integer.MAX_VALUE;
+    /** Largest number of competing variants to try, and of attempts to improve each ground plan. */
+    public int limitVariants = Integer.MAX_VALUE, limitLayouts = Integer.MAX_VALUE;
 
     private Plan variant(Problem p, Tech tech, Layout inherited, Catalog.Core next, List<BlueprintBuilder.Side> old, List<BlueprintBuilder.Side> free, double[] price, Variant v, long layoutTime, long roughTime, Economy before, int[] hint){
         Catalog cat = p.cat;
@@ -167,7 +167,7 @@ public final class Planner{
         prm.target = targets(p, tech, sites);
         prm.capacity = v.capacity;
         prm.beltCost = v.beltCost;
-        prm.iterations = 100000;
+        prm.iterations = limitLayouts;
         prm.millis = layoutTime;
         prm.clock = new Clock(!repeatable);
         prm.seed = v.seed;

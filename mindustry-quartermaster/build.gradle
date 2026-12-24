@@ -90,3 +90,12 @@ tasks.register('play', JavaExec){
     args = ['serpulo/frozenForest', '25', '600']
     systemProperties System.properties.findAll{ it.key.toString().startsWith('qm.') }
 }
+
+//gradle dump --args='serpulo/frozenForest 25 600 dump.json', then python3 tools/bound.py dump.json
+tasks.register('dump', JavaExec){
+    group = 'application'
+    description = 'Writes what limits any plan on a map to a file, for tools/bound.py.'
+    classpath = sourceSets.bench.runtimeClasspath
+    mainClass = 'qm.bench.Dump'
+    args = ['serpulo/frozenForest', '25', '600', 'build/dump.json']
+}
