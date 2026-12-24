@@ -49,7 +49,9 @@ public final class Stress{
                         s.disturb(round);
                         planner.seed = id * 10 + round;
                         if(Boolean.getBoolean("qm.trace")) System.out.println("scene " + id + " round " + round);
+                        long begin = System.nanoTime();
                         Plan plan = planner.plan(s.p, budget);
+                        if(Boolean.getBoolean("qm.trace")) System.out.printf("%6d ms for scene %d round %d%n", (System.nanoTime() - begin) / 1000000, id, round);
                         if(plan == null) break;
                         plans++;
                         for(int k = 0; k < plan.bp.demands.size(); k++){

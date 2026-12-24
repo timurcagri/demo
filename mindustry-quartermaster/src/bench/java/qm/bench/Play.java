@@ -142,6 +142,7 @@ public final class Play{
                     String more;
                     if(open) more = "predicted " + Inspect.vec(cat, PlanDemo.round(first.economy(first.start).stockAt(first.seq, (t - from) / 60.0)));
                     else more = "income " + Inspect.vec(cat, agent.plan().economy(agent.plan().start).income(agent.state()));
+                    if(!open && agent.others() != null && Arrays.stream(agent.others()).anyMatch(v -> v != 0)) more += " | of others " + Inspect.vec(cat, agent.others());
                     System.out.printf("%5ds done %3d open %3d plans %d/%d failed %d worth %.0f | %s%s | %s%n", t / 60, agent.completed, agent.remaining(), agent.adopted, agent.rebuilt, agent.failed, Prices.worth(real, first.price), Inspect.vec(cat, real), core.block.size == size ? "" : " core " + core.block.name, more);
                     if(!customers.isEmpty()) System.out.println("       " + customers.report());
                 }
@@ -185,7 +186,16 @@ public final class Play{
                 names.add(b.block.name + "@" + b.tile.x + "," + b.tile.y + " tree " + slot.tree + " line " + slot.line + "/" + slot.pos);
             }
         }
+        for(int i = 0; i < bp.coreSlots.size(); i++){
+            int r = state.coreSlot[i];
+            if(r == -1) continue;
+            for(qm.plan.Placement o : bp.coreSlots.get(i).parts[r]) if(agent.works().origin(o).build instanceof mindustry.world.blocks.production.GenericCrafter.GenericCrafterBuild b){
+                works.add(b);
+                names.add(b.block.name + "@" + b.tile.x + "," + b.tile.y + " core pair " + bp.coreSlots.get(i).pair + (state.coreSlotPanels[i] ? " panels" : ""));
+            }
+        }
         double[] got = customers.got();
+        double[] power = new double[works.size()];
         float[] progress = new float[works.size()];
         int[] runs = new int[works.size()], blocked = new int[works.size()], hungry = new int[works.size()];
         for(int k = 0; k < 60 * 60; k++, t++){
@@ -194,6 +204,7 @@ public final class Play{
                 var b = works.get(i);
                 if(b.progress < progress[i]) runs[i]++;
                 progress[i] = b.progress;
+                if(b.power != null) power[i] += b.power.status / 3600;
                 if(!b.shouldConsume()) blocked[i]++;
                 else if(b.efficiency <= 0) hungry[i]++;
             }
@@ -216,7 +227,7 @@ public final class Play{
             }
             if(raw > 0) System.out.printf("tree %d%s raw %.2f capacity %.2f:%s%n", tree, tree >= 0 ? " root line " + bp.rootLine[tree] : "", raw, tree < 0 ? 0 : (state.treeFast[tree] ? bp.fast : bp.basic).capacity, sb);
         }
-        for(int i = 0; i < runs.length; i++) System.out.printf("factory %s: %.0f%% busy, output blocked %d%%, without input %d%%%n", names.get(i), 100 * runs[i] * ((mindustry.world.blocks.production.GenericCrafter)works.get(i).block).craftTime / 3600, blocked[i] / 36, hungry[i] / 36);
+        for(int i = 0; i < runs.length; i++) System.out.printf("factory %s: %.0f%% busy, output blocked %d%%, without input %d%%%s%n", names.get(i), 100 * runs[i] * ((mindustry.world.blocks.production.GenericCrafter)works.get(i).block).craftTime / 3600, blocked[i] / 36, hungry[i] / 36, works.get(i).power == null ? "" : String.format(", power %.0f%%", 100 * power[i]));
         StringBuilder sb = new StringBuilder("steady state, model/reality per minute:");
         for(int i = 0; i < before.length; i++){
             double real = core.items.get(i) - before[i];

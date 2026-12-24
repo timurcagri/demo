@@ -24,6 +24,8 @@ public final class Slot{
     public List<Placement>[] parts;
     /** Fuel items per second burned by the generator that belongs to the recipe. */
     public double[] burn;
+    /** Core slots: panels that power the recipe if it does not get power from the generator of the pair; null where there is no space. */
+    public List<Placement>[] panels;
     /** Additional parts that are needed once per pair. */
     public List<Placement> shared = new ArrayList<>();
     /** Sharing: generator for the pair, needed when a recipe uses power. */
@@ -33,6 +35,7 @@ public final class Slot{
     @SuppressWarnings("unchecked")
     public Slot(int recipes){
         parts = new List[recipes];
+        panels = new List[recipes];
         burn = new double[recipes];
     }
 

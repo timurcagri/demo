@@ -35,14 +35,18 @@ public final class BlueprintBuilder{
         this.cat = cat;
         this.tech = tech;
         this.stock = stock;
-        Catalog.Generator b = null, p = null;
-        for(Catalog.Generator o : cat.generators){
-            if(o.size != 1 || !tech.affordable(o, stock)) continue;
-            if(o.burn > 0 && b == null) b = o;
-            if(o.burn == 0 && p == null) p = o;
-        }
-        burner = b;
-        panel = p;
+        burner = generator(cat, tech, stock, true);
+        panel = panel(cat, tech, stock);
+    }
+
+    /** The panel to plan with, or null if there is none. */
+    static Catalog.Generator panel(Catalog cat, Tech tech, double[] stock){
+        return generator(cat, tech, stock, false);
+    }
+
+    private static Catalog.Generator generator(Catalog cat, Tech tech, double[] stock, boolean burns){
+        for(Catalog.Generator o : cat.generators) if(o.size == 1 && o.burn > 0 == burns && tech.affordable(o, stock)) return o;
+        return null;
     }
 
     /** Tile at distance {@code out} (1 = touching) from the core and position {@code along} on one of its sides. */
@@ -113,6 +117,7 @@ public final class BlueprintBuilder{
     /** @param ground what stands already */
     public Blueprint build(Layout l, List<Side> sides, boolean fastBelts, Standing ground, SupplyPlanner supply){
         this.ground = ground;
+        panels = new PanelPlanner(l, panel, ground);
         gates.clear();
         Catalog.Belt basic = cat.belts.get(0), fast = null;
         if(fastBelts){
@@ -139,6 +144,10 @@ public final class BlueprintBuilder{
         return bp;
     }
 
+    /** Places for panels in the present ground plan. */
+    private PanelPlanner panels;
+
+    @SuppressWarnings("unchecked")
     private void addDrills(Blueprint bp){
         Layout l = bp.layout;
         int[] out = new int[2];
@@ -155,17 +164,25 @@ public final class BlueprintBuilder{
             d.entries = l.entries(s);
             List<Catalog.Drill> levels = new ArrayList<>();
             List<Double> rates = new ArrayList<>();
+            List<List<Placement>> power = new ArrayList<>();
+            List<Placement> patch = List.of();
             for(Catalog.Drill c : cat.drills){
                 if(c.size != d.size || !tech.affordable(c, stock) || c.power > 0 && panel == null) continue;
                 if(!Sites.dominant(g, cat, c, d.x, d.y, out) || out[0] != d.item) continue;
                 double r = c.rate(out[0], out[1]);
                 if(!rates.isEmpty() && r <= rates.get(rates.size() - 1) * 1.01) continue;
+                int need = c.power > 0 ? panels.count(c.power) : 0;
+                if(need > patch.size()) patch = panels.patch(d.x, d.y, d.size, need, null);
+                if(need > patch.size()) continue;
+                power.add(need == 0 ? null : patch.subList(0, need));
+                if(need > 0) panels.take(patch);
                 levels.add(c);
                 rates.add(r);
             }
             if(levels.isEmpty()) continue;
             d.levels = levels.toArray(new Catalog.Drill[0]);
             d.rates = rates.stream().mapToDouble(v -> v).toArray();
+            if(!patch.isEmpty()) d.power = power.toArray(new List[0]);
             bp.drills.add(d);
         }
     }
@@ -441,8 +458,8 @@ public final class BlueprintBuilder{
             if(!fed || !any) continue;
             //the factory covers the tiles beside the gate and the following belts
             int[] corner = beside(tx, ty, d, sd, 0, c.size);
-            //a gate hands items to whatever is on its other side
-            if(!standing && l.isBelt(tx - Dir.DX[sd], ty - Dir.DY[sd])) continue;
+            //a gate hands items to whatever is on its other side, in turns
+            if(!standing && (l.isBelt(tx - Dir.DX[sd], ty - Dir.DY[sd]) || g.isCore(tx - Dir.DX[sd], ty - Dir.DY[sd]))) continue;
             if(!standing && (!free(l, corner[0], corner[1], c.size) || touchesPure(l, corner[0], corner[1], c.size))) continue;
             List<Placement> parts = new ArrayList<>();
             parts.add(new Placement(cat.underflow, tx, ty, 0));
@@ -505,6 +522,8 @@ public final class BlueprintBuilder{
     private void addCoreSlots(Blueprint bp, List<Side> sides){
         if(cat.unloader == null || !tech.affordable(cat.unloader, stock)) return;
         int pair = 0;
+        List<Side> side = new ArrayList<>();
+        List<Integer> halves = new ArrayList<>();
         for(Side s : sides){
             int[] u = sideTile(g, s.dir, s.at, 1), gen = sideTile(g, s.dir, s.at, 2);
             for(int half = 0; half < 2; half++){
@@ -531,10 +550,46 @@ public final class BlueprintBuilder{
                     slot.parts[r] = new ArrayList<>(List.of(new Placement(c, corner[0], corner[1], 0)));
                     any = true;
                 }
-                if(any) bp.coreSlots.add(slot);
+                if(any){
+                    bp.coreSlots.add(slot);
+                    side.add(s);
+                    halves.add(half);
+                }
             }
             pair++;
         }
+        for(int i = 0; i < side.size() && panel != null; i++) power(bp.coreSlots.get(i), side.get(i), halves.get(i));
+    }
+
+    /** Finds places for the panels of a factory at the core. Recipes that need more than there is space for have to do without. */
+    private void power(Slot slot, Side s, int half){
+        List<Placement> all = new ArrayList<>();
+        for(int size = 1; size <= s.depth; size++){
+            int most = 0;
+            Placement at = null;
+            for(int r = 0; r < slot.parts.length; r++){
+                Catalog.Crafter c = cat.crafters.get(r);
+                if(slot.parts[r] == null || c.size != size || c.power <= 0) continue;
+                most = Math.max(most, panels.count(c.power));
+                at = slot.parts[r].get(0);
+            }
+            if(at == null) continue;
+            Placement f = at;
+            //a small factory leaves space beside the core
+            List<Placement> patch = panels.patch(at.x, at.y, size, most, (x, y) -> {
+                if(x >= f.x && y >= f.y && x < f.x + f.block.size && y < f.y + f.block.size) return false;
+                for(int o = 1; o <= s.depth; o++) for(int a = 1; a <= s.depth; a++) if(Arrays.equals(sideTile(g, s.dir, half == 0 ? s.at - a : s.at + a, o), new int[]{x, y})) return true;
+                return false;
+            });
+            for(int r = 0; r < slot.parts.length; r++){
+                Catalog.Crafter c = cat.crafters.get(r);
+                if(slot.parts[r] == null || c.size != size || c.power <= 0) continue;
+                int need = panels.count(c.power);
+                if(need <= patch.size()) slot.panels[r] = List.copyOf(patch.subList(0, need));
+            }
+            all.addAll(patch);
+        }
+        panels.take(all);
     }
 
     //endregion

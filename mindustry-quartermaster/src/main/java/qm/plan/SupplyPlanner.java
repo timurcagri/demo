@@ -684,7 +684,7 @@ public final class SupplyPlanner{
                     if(!bare.isFree(sx, sy) || !g.in(vx, vy) || l.mustBeQuiet(tx, ty) || l.mustBeQuiet(sx, sy)) continue;
                     int beside = cost[g.idx(sx, sy)];
                     if(beside >= PathFinder.INF) continue;
-                    if(l.isBelt(tx - Dir.DX[sd], ty - Dir.DY[sd]) || l.isBelt(sx + Dir.DX[d], sy + Dir.DY[d]) || l.isBelt(sx - Dir.DX[d], sy - Dir.DY[d])) continue;
+                    if(g.isCore(tx - Dir.DX[sd], ty - Dir.DY[sd]) || l.isBelt(tx - Dir.DX[sd], ty - Dir.DY[sd]) || l.isBelt(sx + Dir.DX[d], sy + Dir.DY[d]) || l.isBelt(sx - Dir.DX[d], sy - Dir.DY[d])) continue;
                     int v = g.idx(vx, vy), c = 0, dir = -1;
                     if(join.contains(v)){
                         if(l.lines.get(main).dirs[l.posOf(main, v)] == Dir.opposite(sd)) continue;

@@ -75,6 +75,7 @@ public final class LayoutDemo{
             for(int x = 0; x < g.w; x++){
                 int i = g.idx(x, y);
                 Color base = !g.free[i] ? new Color(0x30303a) : g.zone[i] ? new Color(0x5a5a62) : new Color(0x45454d);
+                if(g.water[i]) base = !g.free[i] ? new Color(0x1f3a70) : g.zone[i] ? new Color(0x3f62a8) : new Color(0x2f4d88);
                 int sy = (g.h - 1 - y) * s;
                 c.setColor(base);
                 c.fillRect(x * s, sy, s, s);

@@ -67,6 +67,9 @@ public final class Agent{
     /** Whether a new ground plan is needed, and whether the present one has been made in a hurry. */
     private boolean rebuild, hasty;
     private double[] income;
+    private final Ledger ledger = new Ledger();
+    /** Items per second that others bring to the core. */
+    private double[] others;
     /** Tiles where building failed, with the tick until which they are avoided. */
     private final IntIntMap avoid = new IntIntMap();
     private int coreSize;
@@ -284,6 +287,11 @@ public final class Agent{
         return plan == null ? null : income;
     }
 
+    /** Items per second that arrive in the core although the agent has nothing to do with it, or null if that is not known yet. */
+    public double[] others(){
+        return others;
+    }
+
     /** Blocks that are going to be built next, as orders for a builder. */
     public List<BuildPlan> upcoming(int most){
         List<BuildPlan> out = new ArrayList<>();
@@ -322,12 +330,13 @@ public final class Agent{
         tick++;
         CoreBuild core = team.core();
         if(core == null) return;
+        if(cat == null) cat = CatalogReader.read(team, Vars.state.rules);
+        if(ledger.tick(unit != null && !unit.plans().isEmpty() || !active.isEmpty())) balance(core);
         if(paused || zone.isEmpty()){
             rest();
             return;
         }
         if(unit == null || !unit.isValid() || unit.team != team) spawn(core);
-        if(cat == null) cat = CatalogReader.read(team, Vars.state.rules);
         if(oreTile == null) findOre(core);
         if(core.block.size != coreSize){
             if(coreSize != 0) grown(core);
@@ -347,6 +356,36 @@ public final class Agent{
         if(drone.idle() && plan != null) serve(core);
         if(tick % 30 == 0) flush();
         if(tick % 60 == 0) tidy();
+    }
+
+    /** Compares what the core gains with what it should gain by what the agent has built. */
+    private void balance(CoreBuild core){
+        if(plan == null && !buildings().isEmpty()){
+            //right after loading
+            ledger.turn(null);
+            return;
+        }
+        Ledger.Page page = new Ledger.Page();
+        int n = cat.itemCount();
+        page.stock = stock(core);
+        page.free = new boolean[n];
+        page.gain = new double[n];
+        page.delivery = new double[n];
+        if(team == Vars.state.rules.defaultTeam) page.delivered = new double[n];
+        double[][] flows = plan == null ? null : economy.flows(state);
+        for(int i = 0; i < n; i++){
+            page.free[i] = page.stock[i] >= 1 && page.stock[i] < core.storageCapacity;
+            if(drone != null) page.stock[i] += drone.taken[i] - drone.mined[i];
+            if(page.delivered != null) page.delivered[i] = Vars.state.stats.coreItemCount.get(Vars.content.item(i));
+            if(flows == null) continue;
+            page.gain[i] = flows[0][i] - state.otherIncome[i];
+            page.delivery[i] = flows[1][i] - state.otherIncome[i];
+        }
+        ledger.turn(page);
+        others = ledger.others(page.delivery);
+        if(plan == null) return;
+        state.otherIncome = others.clone();
+        measure();
     }
 
     private void rest(){
@@ -484,7 +523,7 @@ public final class Agent{
         p.core = cat.byName(cat.cores, core.block.name);
         p.capacity = core.storageCapacity;
         p.stock = stock(core);
-        p.otherIncome = cat.zero();
+        p.otherIncome = others == null ? cat.zero() : others.clone();
         p.reserve = reserve == null ? cat.zero() : reserve.clone();
         p.fixedPrices = fixedPrices;
         p.horizon = Math.min(horizon, Math.max(20, finish - tick / 60.0));

@@ -57,8 +57,11 @@ class Program:
         return -res.fun, res.x
 
 
-def bound(d, step, tangents=12, only=None):
-    """Highest score, or the largest amount of one item that can be produced if its number is given."""
+def bound(d, step, tangents=12, only=None, without=()):
+    """
+    Highest score, or the largest amount of one item that can be produced if its number is given.
+    What is listed in without, names of blocks or "water", is not available.
+    """
     n = len(d["items"])
     items = range(n)
     horizon, cap, sat = d["horizon"], d["capacity"], d["satiation"]
@@ -71,11 +74,13 @@ def bound(d, step, tangents=12, only=None):
     for i, gap, count in d["ore"]:
         key = (i, gap // 3 * 3)
         classes[key] = classes.get(key, 0) + count
-    drills = [k for k in d["drills"]]
-    belts = [b for b in d["belts"]]
+    drills = [k for k in d["drills"] if k["name"] not in without]
+    belts = d["belts"]
+    crafters = [c for c in d["crafters"] if c["name"] not in without]
+    pump = d.get("pump") if "water" not in without else None
     # on its way an item can be turned into fewer items that share the belt
     shrink = [1.0] * n
-    for c in d["crafters"]:
+    for c in crafters:
         made = sum(c["out"])
         for i in items:
             if c["in"][i] > 0:
@@ -84,9 +89,9 @@ def bound(d, step, tangents=12, only=None):
     stock = {i: None for i in items}      # variable for the stock at the end of the previous period
     sites = {}                            # (class, drill) -> variable for the ore tiles covered at the end of the previous period
     amount = {("belt", k): None for k in range(len(belts))}
-    amount.update({("factory", k): None for k in range(len(d["crafters"]))})
+    amount.update({("factory", k): None for k in range(len(crafters))})
     amount.update({("generator", k): None for k in range(len(d["generators"]))})
-    amount[("unloader", 0)] = None
+    amount[("unloader", 0)] = amount[("pump", 0)] = None
     total = []
 
     def tangent_rows(weight, terms, constant):
@@ -117,6 +122,7 @@ def bound(d, step, tangents=12, only=None):
         # drills
         flow = []
         power = []
+        water = []
         now = {}
         for (i, gap), count in classes.items():
             cover = []
@@ -133,12 +139,18 @@ def bound(d, step, tangents=12, only=None):
                 p.add("le", [(here, 1.0), (new, -1.0)] + ([(old, -1.0)] if old is not None else []), 0.0)
                 now[(i, gap, j)] = here
                 cover.append((here, 1.0))
+                speed = [(here, rate)]
+                if pump and drill["water"]:
+                    wet = p.var()
+                    p.add("le", [(wet, 1.0), (here, -1.0)], 0.0)
+                    water.append((wet, drill["water"] / area))
+                    speed.append((wet, rate * (drill["boost"] - 1)))
                 mined = p.var()
-                p.add("le", [(mined, 1.0), (here, -rate * step)], 0.0)
+                p.add("le", [(mined, 1.0)] + [(v, -f * step) for v, f in speed], 0.0)
                 income[i].append((mined, 1.0))
-                early[i].append((here, rate * step / 2))
+                early[i] += [(v, f * step / 2) for v, f in speed]
                 tiles = max(0, gap - 2 * (drill["size"] - 1))
-                flow.append((here, rate * tiles * shrink[i]))
+                flow += [(v, f * tiles * shrink[i]) for v, f in speed]
                 if drill["power"]:
                     power.append((here, drill["power"] / area))
             if cover:
@@ -153,6 +165,11 @@ def bound(d, step, tangents=12, only=None):
             amount[(kind, index)] = here
             return here
 
+        if water:
+            here = grow("pump", 0, pump)
+            p.add("le", water + [(here, -pump["perTile"] * pump["size"] ** 2)], 0.0)
+            p.add("le", [(here, pump["size"] ** 2)], pump["tiles"])
+
         # belts: tiles times items per second
         p.add("le", flow + [(grow("belt", j, b), -b["capacity"]) for j, b in enumerate(belts)], 0.0)
 
@@ -160,7 +177,7 @@ def bound(d, step, tangents=12, only=None):
         use = {i: [] for i in items}
         taken = {i: [] for i in items}
         unload = []
-        for j, c in enumerate(d["crafters"]):
+        for j, c in enumerate(crafters):
             here = grow("factory", j, c)
             run = p.var()                 # seconds of full operation
             p.add("le", [(run, 1.0), (here, -step)], 0.0)

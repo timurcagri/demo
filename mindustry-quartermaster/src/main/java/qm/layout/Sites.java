@@ -49,7 +49,8 @@ public final class Sites{
                             bc = yield[1];
                         }
                     }
-                    if(best == null) continue;
+                    //where a smaller drill would do, it is the better choice
+                    if(best == null || smaller(allowed, sizes[s], bi) && (extra == null || !extra.drill(cx, cy, sizes[s]))) continue;
                     at[s][g.idx(cx, cy)] = found.size();
                     found.add(new int[]{cx, cy, sizes[s], bi, bc});
                     spec.add(best);
@@ -73,6 +74,11 @@ public final class Sites{
             count[i] = f[4];
             rate[i] = drill[i].rate(f[3], f[4]);
         }
+    }
+
+    private static boolean smaller(List<Catalog.Drill> allowed, int size, int item){
+        for(Catalog.Drill d : allowed) if(d.size < size && d.canMine(item)) return true;
+        return false;
     }
 
     /** Tells where drills have been built. */

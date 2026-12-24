@@ -25,6 +25,7 @@ public final class PlanDemo{
             ExecutorService pool = Executors.newFixedThreadPool(threads);
             Planner planner = new Planner(pool, threads);
             planner.verbose = true;
+            planner.repeatable = Boolean.parseBoolean(System.getProperty("qm.repeatable", "true"));
             Play.ChargedBrain brain = new Play.ChargedBrain();
             Plan[] out = {null};
             Agent agent = new Agent(Team.sharded, Inspect.around(core, radius), brain, q -> out[0] = planner.plan(q.problem, (long)(millis * 4.0 / threads)));
@@ -51,6 +52,9 @@ public final class PlanDemo{
         StringBuilder sb = new StringBuilder();
         for(int c = 0; c < eco.tokens; c++) if(eco.tType[c] >= Economy.FAST_BELT) sb.append(" | ").append(eco.tMax[c]).append("x ").append(eco.describe(c));
         System.out.printf("variant %s value %.0f evaluations %d drills %d trees %d%s%n", p.bp.variant, p.value, p.evaluations, p.bp.drills.size(), p.bp.treeCount, sb);
+        Map<String, Integer> kinds = new TreeMap<>();
+        for(Blueprint.Drill d : p.bp.drills) kinds.merge(cat.items[d.item].name + " " + d.levels[d.levels.length - 1].name, 1, Integer::sum);
+        System.out.println("  drills " + kinds);
         eco.simulate(p.seq, p.seq.length, null);
         String last = "";
         int run = 0;

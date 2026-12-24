@@ -24,7 +24,7 @@ final class Audit{
     private final Map<Integer, Set<Integer>> seen = new HashMap<>(), got = new HashMap<>();
     private final Map<Integer, List<Integer>> incoming = new HashMap<>();
     private final Set<Integer> stuck = new HashSet<>(), handsOn = new HashSet<>();
-    /** Lower left corners of drills that cannot get rid of what they dig up. */
+    /** Lower left corners of drills and factories that cannot get rid of what they make. */
     private final Set<Integer> idle = new HashSet<>();
     /** Items by lane of a junction: tile * 4 + direction. */
     private final Map<Integer, Set<Integer>> lanes = new HashMap<>();
@@ -95,6 +95,9 @@ final class Audit{
             Blueprint.Drill d = bp.drills.get(i);
             if(state.drillLevel[i] >= 0 && idle.contains(g.idx(d.x, d.y))) error(g.idx(d.x, d.y), "nothing takes " + cat.items[d.item].name + " from a drill on line " + d.line + " " + d.pos);
         }
+        //factories of earlier plans may have lost their belt
+        for(int i = 0; i < bp.lineSlots.size(); i++) if(state.lineSlot[i] != -1) checkFactory(bp.lineSlots.get(i).parts[state.lineSlot[i]]);
+        for(int i = 0; i < bp.coreSlots.size(); i++) if(state.coreSlot[i] != -1) checkFactory(bp.coreSlots.get(i).parts[state.coreSlot[i]]);
         //the last belt to an empty demand tile is where the items are wanted
         for(SupplyPlanner.Outlet o : bp.outlets){
             Line line = bp.layout.lines.get(o.line);
@@ -123,6 +126,10 @@ final class Audit{
             for(int q = o, guard = 0; on && bp.outlets.get(q).parent != -1 && guard < 99; q = bp.outlets.get(q).parent, guard++) on = linked[q];
             if(on && !got.getOrDefault(u.demand + 1, Set.of()).contains(u.item)) error(tile(u.demand), "demand for " + cat.items[u.item].name + " does not get anything");
         }
+    }
+
+    private void checkFactory(List<Placement> parts){
+        for(Placement q : parts) if(q.block instanceof Catalog.Crafter && idle.contains(g.idx(q.x, q.y))) error(g.idx(q.x, q.y), "nothing takes what " + q + " makes");
     }
 
     private static int item(Blueprint bp, int net){
@@ -170,8 +177,7 @@ final class Audit{
                     enter(x, y, d, item, false);
                 }
             }
-            if(!any && q.block instanceof Catalog.Drill) idle.add(g.idx(q.x, q.y));
-            if(!any && q.block instanceof Catalog.Crafter) error(g.idx(q.x, q.y), "nothing takes " + cat.items[item].name + " from " + q);
+            if(!any && (q.block instanceof Catalog.Drill || q.block instanceof Catalog.Crafter)) idle.add(g.idx(q.x, q.y));
         }
     }
 

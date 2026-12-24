@@ -64,7 +64,7 @@ public final class Blueprint{
         public int[] replaces = {};
         /** Left over from an earlier plan: keeps working until it is replaced. */
         public boolean ghost;
-        /** Power supply per level; empty for unpowered drills. */
+        /** Power supply per level, null for drills that work without; the array is null if all of them do. */
         public List<Placement>[] power;
 
         public Placement placement(int level){
@@ -183,17 +183,30 @@ public final class Blueprint{
         for(int i = 0; i < drills.size(); i++){
             Drill d = drills.get(i);
             if(d.line != -1 && s.lineBuilt[d.line] > d.pos) continue;
-            for(int v = d.levels.length - 1; v >= 0 && s.drillLevel[i] == -1; v--) if(stands(d.placement(v), ground)) s.drillLevel[i] = v;
+            for(int v = d.levels.length - 1; v >= 0 && s.drillLevel[i] == -1; v--){
+                if(stands(d.placement(v), ground) && (d.power == null || d.power[v] == null || stand(d.power[v], ground))) s.drillLevel[i] = v;
+            }
         }
         for(int i = 0; i < lineSlots.size(); i++){
             Slot slot = lineSlots.get(i);
             for(int r = 0; r < slot.parts.length && s.lineSlot[i] == -1; r++) if(slot.parts[r] != null && stand(slot.parts[r], ground)) s.lineSlot[i] = r;
         }
+        double[] load = new double[coreSlots.size()];
         for(int i = 0; i < coreSlots.size(); i++){
             Slot slot = coreSlots.get(i);
             if(!stand(slot.shared, ground)) continue;
             for(int r = 0; r < slot.parts.length && s.coreSlot[i] == -1; r++) if(slot.parts[r] != null && stand(slot.parts[r], ground)) s.coreSlot[i] = r;
-            if(s.coreSlot[i] != -1 && cat.crafters.get(s.coreSlot[i]).power > 0) s.coreSlotPanels[i] = slot.generator == null || !stands(slot.generator, ground);
+            double p = s.coreSlot[i] == -1 ? 0 : cat.crafters.get(s.coreSlot[i]).power;
+            if(p == 0) continue;
+            List<Placement> panels = slot.panels[s.coreSlot[i]];
+            if(panels != null && stand(panels, ground)){
+                s.coreSlotPanels[i] = true;
+            }else if(slot.generator != null && stands(slot.generator, ground) && load[slot.pair] + p <= ((Catalog.Generator)slot.generator.block).power + 1e-6){
+                load[slot.pair] += p;
+            }else{
+                //without enough power it does not count as finished
+                s.coreSlot[i] = -1;
+            }
         }
         for(int i = 0; i < links.size(); i++){
             SupplyPlanner.Link k = links.get(i);
@@ -389,7 +402,8 @@ public final class Blueprint{
             case Economy.CORE_FACTORY -> {
                 Slot slot = coreSlots.get(s.object);
                 out.addAll(slot.parts[s.variant]);
-                if(cat.crafters.get(s.variant).power > 0 && !s.panels && slot.generator != null) out.add(slot.generator);
+                if(s.panels) out.addAll(slot.panels[s.variant]);
+                else if(cat.crafters.get(s.variant).power > 0 && slot.generator != null) out.add(slot.generator);
                 out.addAll(slot.shared);
             }
             case Economy.DEMAND -> {

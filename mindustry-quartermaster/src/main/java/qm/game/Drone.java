@@ -22,6 +22,8 @@ public final class Drone extends AIController{
     public boolean starved;
     /** Items delivered by hand since the start, per item. */
     public final int[] mined = new int[Vars.content.items().size];
+    /** Items taken from the core to be carried somewhere, per item. */
+    final int[] taken = new int[mined.length];
     /** Ticks spent building and mining, for statistics. */
     public int building, mining;
 
@@ -120,6 +122,7 @@ public final class Drone extends AIController{
                 return;
             }
             Call.takeItems(core, item, n, unit);
+            taken[item.id] += n;
             errand.loaded = true;
         }else{
             if(!unit.within(target, Vars.itemTransferRange)) return;
@@ -177,6 +180,7 @@ public final class Drone extends AIController{
         d.mining = mining;
         d.carrying = carrying;
         System.arraycopy(mined, 0, d.mined, 0, mined.length);
+        System.arraycopy(taken, 0, d.taken, 0, taken.length);
         return d;
     }
 

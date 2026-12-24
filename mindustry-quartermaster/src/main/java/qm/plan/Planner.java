@@ -91,10 +91,7 @@ public final class Planner{
 
         if(p.standing == null) p.standing = new Standing(p.grid);
         List<Placement> clears = vacate(p, tech), leftovers = withdraw(p);
-        Set<Integer> sizes = new HashSet<>(Set.of(2));
-        for(Placement q : p.standing.all()) if(q.block instanceof Catalog.Drill) sizes.add(q.block.size);
-        List<Catalog.Drill> allowed = new ArrayList<>();
-        for(Catalog.Drill d : cat.drills) if(sizes.contains(d.size) && tech.affordable(d, p.stock)) allowed.add(d);
+        List<Catalog.Drill> allowed = drills(p, tech, ore);
         if(allowed.isEmpty()) return null;
         Sites sites = new Sites(p.grid, cat, allowed, (x, y, size) -> {
             Placement q = p.standing.at(x, y);
@@ -156,6 +153,30 @@ public final class Planner{
         return polish(best, best.start, best.seq, left);
     }
 
+    /**
+     * Drills to plan with. Small ones cover the ore best and need no power; larger ones are for ore that is too hard for them, and
+     * for places where such a drill stands already.
+     */
+    private static List<Catalog.Drill> drills(Problem p, Tech tech, int[] ore){
+        Set<Integer> sizes = new TreeSet<>(Set.of(2));
+        for(Placement q : p.standing.all()) if(q.block instanceof Catalog.Drill) sizes.add(q.block.size);
+        List<Catalog.Drill> bySize = new ArrayList<>(p.cat.drills);
+        bySize.sort(Comparator.comparingInt(d -> d.size));
+        boolean[] minable = new boolean[ore.length];
+        for(Catalog.Drill d : bySize){
+            if(!tech.affordable(d, p.stock)) continue;
+            boolean more = false;
+            for(int i = 0; i < ore.length; i++) more |= ore[i] > 0 && d.canMine(i) && !minable[i];
+            if(more && d.power > 0 && BlueprintBuilder.panel(p.cat, tech, p.stock) == null) more = false;
+            if(!more && !sizes.contains(d.size)) continue;
+            sizes.add(d.size);
+            for(int i = 0; i < ore.length; i++) minable[i] |= d.canMine(i);
+        }
+        List<Catalog.Drill> out = new ArrayList<>();
+        for(Catalog.Drill d : p.cat.drills) if(sizes.contains(d.size) && tech.affordable(d, p.stock)) out.add(d);
+        return out;
+    }
+
     /** Largest number of competing variants to try, and of attempts to improve each ground plan. */
     public int limitVariants = Integer.MAX_VALUE, limitLayouts = Integer.MAX_VALUE;
 
@@ -167,6 +188,8 @@ public final class Planner{
         prm.target = targets(p, tech, sites);
         prm.capacity = v.capacity;
         prm.beltCost = v.beltCost;
+        Catalog.Generator panel = BlueprintBuilder.panel(cat, tech, p.stock);
+        if(panel != null) prm.powerCost = Prices.worth(panel.cost, price) / panel.power;
         prm.iterations = limitLayouts;
         prm.millis = layoutTime;
         prm.clock = new Clock(!repeatable);

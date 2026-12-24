@@ -29,6 +29,8 @@ public final class LayoutSearch{
         public double[] need, needWorth;
         /** Value per second that a belt tile has to earn, and the same per unit of construction cost for drills. */
         public double beltCost = 0.006, costRate = 0.003;
+        /** Construction cost of what supplies a drill with one unit of power. */
+        public double powerCost;
         /** Number of lines that may end in the core. */
         public int maxEntries = 99;
         /** What can be made of items that share a belt, and of items that meet in the core; may be null. */
@@ -69,7 +71,7 @@ public final class LayoutSearch{
         rng = new Rng(prm.seed);
         stamp = new int[g.w * g.h];
         siteCost = new double[sites.n];
-        for(int s = 0; s < sites.n; s++) siteCost[s] = Prices.worth(sites.drill[s].cost, prm.price) * prm.costRate;
+        for(int s = 0; s < sites.n; s++) siteCost[s] = (Prices.worth(sites.drill[s].cost, prm.price) + sites.drill[s].power * prm.powerCost) * prm.costRate;
         zero = new double[prm.price.length];
         tileCost = new int[g.w * g.h];
         double[] tileValue = new double[g.w * g.h];
