@@ -16,7 +16,8 @@ import java.util.concurrent.*;
 
 /**
  * Plans for many random situations without the engine: demands appear and vanish, the zone changes, and the player builds in the
- * middle of everything. After each plan a random part of it is carried out and checked by {@link Audit}. Arguments: maps.
+ * middle of everything. Sometimes nothing happens, and the planner questions a ground plan that is being carried out. After each
+ * plan a random part of it is carried out and checked by {@link Audit}. Arguments: maps.
  */
 public final class Stress{
     private final Planner planner;
@@ -31,7 +32,7 @@ public final class Stress{
     /** Description of the first faulty plan. */
     String example;
     int scenes, plans, bad;
-    private int ways, demands, linked, water;
+    private int ways, demands, linked, water, calm, rebuilt;
 
     Stress(ExecutorService pool, long only, int show){
         this.only = only;
@@ -48,7 +49,7 @@ public final class Stress{
             ExecutorService pool = Executors.newFixedThreadPool(1);
             Stress s = new Stress(pool, Long.getLong("qm.only", -1), Integer.getInteger("qm.show", 2));
             for(String map : args) s.run(map, seed, 1000, System.currentTimeMillis() + (long)(seconds * 1000 / args.length));
-            System.out.printf("scenes %d plans %d with errors %d | extensions of water nets %d | demands %d with a source %d | problems %s%n", s.scenes, s.plans, s.bad, s.water, s.demands, s.linked, s.problems);
+            System.out.printf("scenes %d plans %d with errors %d | questioned %d replaced %d | extensions of water nets %d | demands %d with a source %d | problems %s%n", s.scenes, s.plans, s.bad, s.calm, s.rebuilt, s.water, s.demands, s.linked, s.problems);
             s.broken.entrySet().stream().sorted((x, y) -> y.getValue() - x.getValue()).limit(12).forEach(e -> System.out.println("  " + e.getValue() + "x " + e.getKey()));
             pool.shutdownNow();
         });
@@ -84,14 +85,19 @@ public final class Stress{
 
     /** Changes the situation, makes a plan for it, and carries out a part of that. Returns false if there is none. */
     private boolean round(String map, long id, int round, Situation s) throws InterruptedException{
-        s.disturb(round);
+        Planner.Request q = s.last == null || s.r.nextInt(3) > 0 ? null : s.question(budget * 3);
+        if(q == null) s.disturb(round);
         planner.seed = id * 10 + round;
         if(Boolean.getBoolean("qm.trace")) System.out.println("scene " + id + " round " + round);
         long begin = System.nanoTime();
-        Plan plan = planner.plan(s.p, budget);
+        Plan plan = q == null ? planner.plan(s.p, budget) : planner.answer(q);
         if(Boolean.getBoolean("qm.trace")) System.out.printf("%6d ms for scene %d round %d%n", (System.nanoTime() - begin) / 1000000, id, round);
         if(plan == null) return false;
         plans++;
+        if(q != null){
+            calm++;
+            if(plan.bp != q.current.bp) rebuilt++;
+        }
         int blocked = -1;
         for(int k = 0; k < plan.bp.demands.size(); k++){
             demands++;
@@ -107,6 +113,7 @@ public final class Stress{
         if(only != -1 && show >= 0) describe(plan);
         Problem before = s.p;
         Audit a = s.carryOut(plan);
+        a.remembers(plan, s.state, planner.again(s.p, plan));
         water += s.water;
         s.water = 0;
         if(blocked != -1 && ++ways <= Integer.getInteger("qm.ways", 0)){
@@ -187,6 +194,10 @@ public final class Stress{
         int ids;
         /** Extensions of water nets that stand. */
         int water;
+        /** The last plan, what has been built of it, and the steps that are left. */
+        Plan last;
+        Economy.Start state;
+        int[] rest;
         /** What stood beside buildings of the player when they were put there. */
         final Set<Placement> excused = new HashSet<>();
 
@@ -258,31 +269,42 @@ public final class Stress{
             }
         }
 
+        /** Asks for a better way to go on. */
+        Planner.Request question(long millis){
+            Planner.Request q = new Planner.Request();
+            q.problem = p;
+            q.current = last;
+            q.from = state;
+            q.rest = rest;
+            q.rebuild = true;
+            q.millis = millis;
+            return q;
+        }
+
         /** Carries out a random part of the plan and prepares the next problem. */
         Audit carryOut(Plan plan){
             Blueprint bp = plan.bp;
             Standing s = p.standing;
-            for(Placement c : bp.clears) s.remove(c);
+            if(last == null || last.bp != bp) for(Placement c : bp.clears) s.remove(c);
             tidy(bp, s);
             int steps = r.nextInt(3) == 0 ? plan.steps.size() : r.nextInt(plan.steps.size() + 1);
             Economy.Start state = bp.survey(s, plan.start);
             List<String> violations = new ArrayList<>();
+            last = plan;
+            rest = plan.steps.stream().mapToInt(t -> t.token).toArray();
             for(int k = 0; k < steps; k++){
                 Economy.Step step = plan.steps.get(k);
                 if(step.type == Economy.CORE_UPGRADE) break;
-                for(Placement o : bp.removals(step)){
-                    Placement q = s.at(o.x, o.y);
-                    if(q != null && q.block instanceof Catalog.Drill) s.remove(q);
-                }
+                rest = Arrays.copyOfRange(rest, 1, rest.length);
                 for(Placement o : bp.parts(step, state.treeBelts)){
-                    if(bp.stands(o, s)) continue;
-                    if(!p.grid.usable(o.x, o.y, o.block.size) && !(p.grid.zone[p.grid.idx(o.x, o.y)] && p.grid.water[p.grid.idx(o.x, o.y)] > 0 && Set.of("conduit", "liquid-router", "bridge-conduit", "mechanical-pump").contains(o.block.name))) violations.add("builds " + o + (p.grid.zone[p.grid.idx(o.x, o.y)] ? " on something of the player" : " outside of the zone") + " instead of " + s.at(o.x, o.y));
-                    s.replace(o);
+                    if(!bp.stands(o, s) && !p.grid.usable(o.x, o.y, o.block.size) && !(p.grid.zone[p.grid.idx(o.x, o.y)] && p.grid.water[p.grid.idx(o.x, o.y)] > 0 && Set.of("conduit", "liquid-router", "bridge-conduit", "mechanical-pump").contains(o.block.name))) violations.add("builds " + o + (p.grid.zone[p.grid.idx(o.x, o.y)] ? " on something of the player" : " outside of the zone") + " instead of " + s.at(o.x, o.y));
                 }
+                bp.carryOut(step, state.treeBelts, s, p.grid);
                 state = bp.survey(s, state);
             }
             tidy(bp, s);
             state = bp.survey(s, state);
+            this.state = state;
             Audit a = new Audit(p, s.all(), excused);
             a.errors.addAll(violations);
             a.compare(bp, state);
@@ -301,9 +323,7 @@ public final class Stress{
             n.demands = new ArrayList<>(p.demands);
             n.horizon = p.horizon;
             n.standing = s;
-            n.lines = bp.lines(state, p.grid, true);
-            n.plannedLines = bp.lines(state, p.grid, false);
-            for(int k = 0; k < bp.drills.size(); k++) if(state.drillLevel[k] == -1) n.plannedDrills.add(bp.drills.get(k).placement(0));
+            bp.describe(state, n);
             p = n;
             return a;
         }

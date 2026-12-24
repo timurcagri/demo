@@ -28,6 +28,8 @@ public final class Problem{
     /** Lines and drills of the current plan that have not been built yet: a place to start the search from. */
     public List<Line> plannedLines = new ArrayList<>();
     public List<Placement> plannedDrills = new ArrayList<>();
+    /** For drills of the current plan, by the tile of their lower left corner: the belt tile that each of them serves. */
+    public Map<Integer, Integer> feeds = new HashMap<>();
     /** Seconds that the planner looks ahead. */
     public double horizon = 600;
     /** Weight of early against late results: the discount over the whole horizon. */

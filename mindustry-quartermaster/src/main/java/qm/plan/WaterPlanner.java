@@ -40,6 +40,8 @@ final class WaterPlanner{
     private int[] to, netOf;
     /** Tiles that nobody else needs, and those of them where a pump can stand. */
     private final boolean[] open, shore;
+    /** Conduits that stand but lead nowhere. */
+    private final boolean[] pruned;
     /** Drill of the blueprint on each tile, or -1. */
     private final int[] drillOn;
     private final List<Net> nets = new ArrayList<>();
@@ -52,7 +54,7 @@ final class WaterPlanner{
     /** Free tiles beside drills. */
     private final int[] beside;
     /** Possible ends of rows with pumps, as tile * 4 + direction of the flow. */
-    private final List<Integer> heads = new ArrayList<>();
+    private int[] heads;
     /** Per tree: items per second that would still fit on its last belt if all drills worked without water. */
     private final double[] room;
     private final double conduit, router, bridge, pump;
@@ -115,13 +117,14 @@ final class WaterPlanner{
 
         open = new boolean[n];
         shore = new boolean[n];
+        pruned = new boolean[n];
         for(int t = 0; t < n; t++){
             int x = t % g.w, y = t / g.w;
             Placement q = ground.at(x, y);
             open[t] = g.zone[t] && drillOn[t] == -1 && (l.isBuildable(x, y) || g.water[t] > 0 && !g.free[t] || q != null && isPipe(q.block));
             shore[t] = open[t] && g.water[t] > 0;
         }
-        List<Integer> tiles = new ArrayList<>();
+        List<Integer> tiles = new ArrayList<>(), ends = new ArrayList<>();
         for(int t = 0; t < n; t++){
             if(!open[t]) continue;
             boolean drill = false;
@@ -129,13 +132,14 @@ final class WaterPlanner{
                 int u = step(t, s, 1), v = step(t, Dir.opposite(s), 1);
                 drill |= u != -1 && drillOn[u] != -1;
                 if(s < 2 && (u != -1 && shore[u] || v != -1 && shore[v])){
-                    heads.add(t * 4 + s + 1);
-                    heads.add(t * 4 + (s + 3 & 3));
+                    ends.add(t * 4 + s + 1);
+                    ends.add(t * 4 + (s + 3 & 3));
                 }
             }
             if(drill) tiles.add(t);
         }
         beside = tiles.stream().mapToInt(t -> t).toArray();
+        heads = ends.stream().mapToInt(t -> t).toArray();
     }
 
     /** Price of a block, with a little added for the work. */
@@ -176,8 +180,8 @@ final class WaterPlanner{
     }
 
     private int step(int t, int dir, int k){
-        int x = t % g.w + Dir.DX[dir] * k, y = t / g.w + Dir.DY[dir] * k;
-        return g.in(x, y) ? g.idx(x, y) : -1;
+        for(; k > 0 && t != -1; k--) t = g.next[t * 4 + dir];
+        return t;
     }
 
     /** Direction from one tile to another one in the same row or column. */
@@ -220,7 +224,9 @@ final class WaterPlanner{
                     if(netOf[u] == -1 && flows[u] && takes(t, Dir.opposite(s)) && hands(u, Dir.opposite(s))) join(u, net, reached);
                 }
                 if(end != -1 && netOf[end] == -1 && standing(end) != null && standing(end).block == q.block) join(end, net, reached);
+                if(q.block == cat.liquidBridge) for(int s = 0; s < 4; s++) for(int o : arriving(t, s)) if(netOf[o] == -1 && flows[o]) join(o, net, reached);
             }
+            if(!drills.isEmpty()) prune(reached);
             Blueprint.Water w = new Blueprint.Water();
             w.net = net.id;
             for(int t : reached){
@@ -237,11 +243,12 @@ final class WaterPlanner{
                 }
                 w.parts.add(kind[t] == ROUTER ? placement(t) : standing(t));
             }
-            //if there is not enough water for all of them, the drills that do not stand yet have to wait for further pumps
+            //if there is not enough water for all of them, the drills that do not stand yet have to wait for further pumps, and so do those
+            //that make less of it
             List<Integer> order = new ArrayList<>(drills);
-            order.sort(Comparator.comparing(d -> !stands(bp.drills.get(d))));
+            order.removeIf(d -> need[d] <= 0);
+            order.sort(Comparator.<Integer, Boolean>comparing(d -> !stands(bp.drills.get(d))).thenComparing(d -> -price[bp.drills.get(d).item] * faster[d] / need[d]));
             for(int d : order){
-                if(need[d] <= 0) continue;
                 if(wet[d]){
                     share(net, d);
                 }else if(net.need + need[d] <= net.flow * 1.1){
@@ -280,10 +287,24 @@ final class WaterPlanner{
         return f;
     }
 
+    /** Gives up conduits that lead nowhere, because they are left over from something, as long as the drills can do without them. */
+    private void prune(List<Integer> reached){
+        for(boolean more = true; more; ){
+            more = false;
+            for(int k = reached.size() - 1; k >= 0; k--){
+                int t = reached.get(k);
+                if(standing(t).block != cat.conduit || !g.zone[t] || !leaks(t)) continue;
+                reached.remove(k);
+                netOf[t] = -1;
+                pruned[t] = more = true;
+            }
+        }
+    }
+
     /** Whether nothing takes the water from the front of a conduit that stands. */
     private boolean leaks(int t){
         int dir = standing(t).rotation, u = step(t, dir, 1);
-        return u == -1 || !takes(u, dir) && (drillOn[u] == -1 || !stands(bp.drills.get(drillOn[u])));
+        return u == -1 || pruned[u] || !takes(u, dir) && (drillOn[u] == -1 || !stands(bp.drills.get(drillOn[u])));
     }
 
     private void join(int t, Net net, List<Integer> reached){
@@ -313,11 +334,18 @@ final class WaterPlanner{
         if(q.block == cat.liquidRouter || q.block == cat.pump) return true;
         if(q.block != cat.liquidBridge || q.configKind == Placement.LINK) return false;
         //the end of a bridge does not hand anything back
+        return arriving(t, dir).isEmpty();
+    }
+
+    /** Tiles in a direction from which bridges that stand lead to a tile. */
+    private List<Integer> arriving(int t, int dir){
+        List<Integer> out = new ArrayList<>();
         for(int k = 1; k <= cat.liquidBridgeRange; k++){
-            Placement o = ground.at(q.x + Dir.DX[dir] * k, q.y + Dir.DY[dir] * k);
-            if(o != null && o.block == q.block && o.configKind == Placement.LINK && o.x + o.configA == q.x && o.y + o.configB == q.y) return false;
+            int o = step(t, dir, k);
+            Placement q = o == -1 ? null : standing(o);
+            if(q != null && q.block == cat.liquidBridge && q.configKind == Placement.LINK && q.x + q.configA == t % g.w && q.y + q.configB == t / g.w) out.add(o);
         }
-        return true;
+        return out;
     }
 
     /** Finds the row of conduits with the most pumps beside it, so that more can be added there. */
@@ -392,19 +420,51 @@ final class WaterPlanner{
     private int[] from;
     /** Where the bridge begins that ends on a tile, or -1 if there is none. */
     private int[] over;
-    private PriorityQueue<double[]> queue;
+    private final Heap queue = new Heap();
+
+    /** Tiles that are still to be visited, the one with the lowest cost first and then the one with the lowest index. */
+    private static final class Heap{
+        private long[] a = new long[256];
+        private int n;
+
+        void add(double cost, int tile){
+            if(n == a.length) a = Arrays.copyOf(a, n * 2);
+            //numbers that are not negative have the same order as their bits
+            long k = (long)Float.floatToIntBits((float)cost) << 32 | tile;
+            int i = n++;
+            for(int p; i > 0 && a[p = i - 1 >> 1] > k; i = p) a[i] = a[p];
+            a[i] = k;
+        }
+
+        long poll(){
+            long r = a[0], k = a[--n];
+            int i = 0;
+            for(int c = 1; c < n; c = 2 * i + 1){
+                if(c + 1 < n && a[c + 1] < a[c]) c++;
+                if(a[c] >= k) break;
+                a[i] = a[c];
+                i = c;
+            }
+            a[i] = k;
+            return r;
+        }
+    }
 
     private void reach(int t, double d, int via, int bridge){
         if(d >= dist[t]) return;
         dist[t] = d;
         from[t] = via;
         over[t] = bridge;
-        queue.add(new double[]{d, t});
+        queue.add(d, t);
     }
 
+    /** Costs of a pipe per tile. */
+    private double[] pipe;
+    /** Tiles where a bridge may begin that is part of a way to another tile. */
+    private boolean[] begins;
+
     private double pipe(int t){
-        Placement q = standing(t);
-        return q != null && q.block == cat.conduit ? conduit * LEFT : conduit;
+        return pipe[t];
     }
 
     /** Whether water can leave a tile in a direction: everywhere, except from the end of a bridge back to where it comes from. */
@@ -431,10 +491,16 @@ final class WaterPlanner{
             dist = new double[n];
             from = new int[n];
             over = new int[n];
-            queue = new PriorityQueue<>((a, b) -> a[0] != b[0] ? Double.compare(a[0], b[0]) : Double.compare(a[1], b[1]));
+            begins = new boolean[n];
+            pipe = new double[n];
+            for(int t = 0; t < n; t++){
+                Placement q = standing(t);
+                pipe[t] = q != null && q.block == cat.conduit ? conduit * LEFT : conduit;
+            }
         }
         Arrays.fill(dist, Double.POSITIVE_INFINITY);
         Arrays.fill(over, -1);
+        Arrays.fill(begins, false);
         double least = Double.POSITIVE_INFINITY;
         for(int d = 0; d < need.length; d++) if(!wet[d] && need[d] > 0) least = Math.min(least, need[d]);
         for(Net net : nets) net.full |= net.flow + reserve(net) < net.need + least;
@@ -444,27 +510,39 @@ final class WaterPlanner{
             if(kind[t] != CONDUIT) reach(t, 0, -1, -1);
             else if(g.zone[t] && !inRow(t)) reach(t, router, -1, -1);
         }
+        int left = 0;
         for(int h : heads){
             int head = h / 4, dir = h % 4, first = step(head, dir, 1);
             if(!free(head) || !free(first)) continue;
             double c = station(head, dir);
-            if(c < Double.POSITIVE_INFINITY) reach(first, c + pipe(first), -2 - dir, -1);
+            if(c == Double.POSITIVE_INFINITY) continue;
+            reach(first, c + pipe(first), -2 - dir, -1);
+            heads[left++] = h;
         }
-        while(!queue.isEmpty()){
-            double[] e = queue.poll();
-            int t = (int)e[1];
-            if(e[0] > dist[t]) continue;
+        //what is impossible now stays impossible, because there is less and less space
+        heads = Arrays.copyOf(heads, left);
+        while(queue.n > 0){
+            long first = queue.poll();
+            int t = (int)first;
+            double cost = dist[t];
+            if(Float.intBitsToFloat((int)(first >> 32)) > (float)cost) continue;
             for(int dir = 0; dir < 4; dir++){
                 int u = step(t, dir, 1);
                 if(!free(u) || !leaves(t, dir) || from[t] <= -2 && dir == Dir.opposite(-2 - from[t])) continue;
-                reach(u, e[0] + pipe(u), t, -1);
+                reach(u, cost + pipe(u), t, -1);
                 if(cat.liquidBridge == null) continue;
-                //bridges, where something is in the way
-                for(int link = 0; link < 4; link++){
+                //bridges, where something is in the way; a way only gets longer, so it cannot have passed what is farther away, except below a bridge
+                int loop = dist[u] >= cost && !begins[u] ? 0 : -1;
+                for(int link = 0; link < 4 && loop < 1; link++){
                     if(link == Dir.opposite(dir) || free(step(u, link, 1))) continue;
-                    for(int k = 2; k <= cat.liquidBridgeRange; k++){
-                        int v = step(u, link, k);
-                        if(free(v) && e[0] + 2 * bridge < dist[v] && !passes(t, u)) reach(v, e[0] + 2 * bridge, t, u);
+                    int v = step(u, link, 1);
+                    for(int k = 2; k <= cat.liquidBridgeRange && loop < 1 && v != -1; k++){
+                        v = step(v, link, 1);
+                        if(!free(v) || cost + 2 * bridge >= dist[v]) continue;
+                        if(loop == -1) loop = passes(t, u) ? 1 : 0;
+                        if(loop == 1) continue;
+                        reach(v, cost + 2 * bridge, t, u);
+                        begins[u] = true;
                     }
                 }
             }

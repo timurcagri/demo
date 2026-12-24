@@ -163,6 +163,57 @@ public final class Scheduler{
         return r;
     }
 
+    /**
+     * Completes a schedule that has been carried over from a similar blueprint, and improves it a little if it is promising.
+     *
+     * @param more per token, the number of steps that the other blueprint did not have
+     * @param floor value that is needed before any more time is spent
+     */
+    public Result adapt(int[] hint, int[] more, double floor, long millis){
+        long end = clock.now() + millis * 1000000L;
+        int n = hint.length;
+        int[] seq = Arrays.copyOf(hint, cap), trial = new int[cap], count = new int[eco.tokens], order = new int[eco.tokens];
+        for(int t : hint) count[t]++;
+        for(int t = 0; t < order.length; t++){
+            int o = rng.nextInt(t + 1);
+            order[t] = order[o];
+            order[o] = t;
+        }
+        double value = evaluate(seq, n);
+        for(int t : order){
+            int room = Math.min(more[t], eco.tMax[t] - count[t]), at = -1, len = 0;
+            //one or all of them, at different times
+            for(int k = 0; k < (room > 1 ? 2 * PLACES : room > 0 ? PLACES : 0); k++){
+                int p = n * (k % PLACES) / (PLACES - 1), l = k < PLACES ? 1 : room;
+                System.arraycopy(seq, 0, trial, 0, p);
+                Arrays.fill(trial, p, p + l, t);
+                System.arraycopy(seq, p, trial, p + l, n - p);
+                double v = evaluate(trial, n + l);
+                if(v <= value) continue;
+                value = v;
+                at = p;
+                len = l;
+            }
+            if(at == -1) continue;
+            System.arraycopy(seq, at, seq, at + len, n - at);
+            Arrays.fill(seq, at, at + len, t);
+            n += len;
+        }
+        //these simulations have less in common than those of an annealing chain
+        clock.spend(evaluations * EVALUATION * 2);
+        Chain c = new Chain();
+        c.start(Arrays.copyOf(seq, n));
+        if(value > floor && eco.tokens > 0) c.anneal(0.001, Integer.MAX_VALUE, end);
+        Result r = new Result();
+        r.seq = c.best;
+        r.value = c.bestValue;
+        r.evaluations = evaluations;
+        return r;
+    }
+
+    /** Number of points in time that are tried for an additional step. */
+    private static final int PLACES = 5;
+
     /** Starts a chain with the best of several constructed schedules: first from random weights, then around the best weights. */
     private void construct(Chain c, int tries, boolean plain, long deadline){
         double[] w = new double[eco.m + 1], bw = null;

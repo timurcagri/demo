@@ -69,6 +69,38 @@ final class Audit{
         }
     }
 
+    /** Checks that a new ground plan knows the value of what stands. */
+    void remembers(Plan old, Economy.Start state, Plan again){
+        double before = old.economy(state).gain(state), after = again.economy(again.start).gain(again.start);
+        //more drills on a full belt may yield less, but that is not a matter of what the plan knows
+        double had = assets(old, state), has = assets(again, again.start);
+        if(after > before - 0.03 * Math.abs(before) - 0.05 || has > had - 0.03 * had - 0.01) return;
+        errors.add(String.format("a new ground plan forgets something that stands: income %s instead of %s, value %.2f instead of %.2f", Inspect.vec(cat, again.economy(again.start).income(again.start)),
+            Inspect.vec(cat, old.economy(state).income(state)), after, before));
+    }
+
+    /** Value per second of what the drills and factories that work could yield at best. */
+    private double assets(Plan p, Economy.Start state){
+        double sum = 0;
+        boolean[] wet = new boolean[p.bp.drills.size()];
+        int[] stage = new int[p.bp.waterNets];
+        for(Blueprint.Water w : p.bp.waters) if(stage[w.net]++ < state.waterDone[w.net]) for(int d : w.drills) wet[d] = true;
+        for(int d = 0; d < wet.length; d++){
+            Blueprint.Drill o = p.bp.drills.get(d);
+            int l = state.drillLevel[d];
+            if(l >= 0) sum += p.price[o.item] * o.rates[l] * (wet[d] ? o.levels[l].waterBoost : 1);
+        }
+        for(int r : state.lineSlot) if(r != -1) sum += added(p, cat.crafters.get(r));
+        for(int r : state.coreSlot) if(r != -1) sum += added(p, cat.crafters.get(r));
+        return sum;
+    }
+
+    private double added(Plan p, Catalog.Crafter c){
+        double v = 0;
+        for(int i = 0; i < c.in.length; i++) v += p.price[i] * (c.out[i] - c.in[i]);
+        return Math.max(0, v);
+    }
+
     /** Compares what happens with what a blueprint promises, as far as it has been built. */
     void compare(Blueprint bp, Economy.Start state){
         for(int l = 0; l < bp.lineCount; l++){

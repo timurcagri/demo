@@ -1,4 +1,4 @@
-package qm.layout;
+package qm.model;
 
 /** The four directions, numbered like block rotations in the game: right, up, left, down. */
 public final class Dir{

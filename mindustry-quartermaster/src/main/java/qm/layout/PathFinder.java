@@ -35,6 +35,11 @@ public final class PathFinder{
     private final int[][] bucket = new int[BUCKETS][16];
     private final int[] fill = new int[BUCKETS];
     private int pending;
+    /** What a search looks up often: where new belts can go, whether lines can be crossed (1: yes, 2: no), spare capacity of nodes. */
+    private final boolean[] open;
+    private final byte[] crossing;
+    private final double[] left;
+    private final int[] chain;
 
     public PathFinder(Grid g, Catalog cat){
         this.g = g;
@@ -46,6 +51,10 @@ public final class PathFinder{
         kind = new byte[s];
         spare = new float[s];
         joinTile = new int[s];
+        open = new boolean[s / 4];
+        crossing = new byte[s / 2];
+        left = new double[s / 2];
+        chain = new int[s / 2];
     }
 
     /** Which sinks a search may use. */
@@ -77,6 +86,9 @@ public final class PathFinder{
         pending = 0;
         clean = sinks.clean;
         onTile = !sinks.demandBuilding;
+        for(int t = 0; t < open.length; t++) open[t] = l.isOpen(t % g.w, t / g.w);
+        Arrays.fill(crossing, (byte)0);
+        Arrays.fill(left, Double.NaN);
 
         if(sinks.core){
             int x0 = g.coreX, y0 = g.coreY, s = g.coreSize;
@@ -91,7 +103,7 @@ public final class PathFinder{
             for(int t = 0; t < l.n; t++){
                 int node = l.occ[t] > 0 ? l.node(t) : -1;
                 if(node == -1 || l.role[node] != Line.BELT || l.pure[t] != -1 || l.isFixed(t)) continue;
-                double sp = l.spare(node, sinks.capacity);
+                double sp = spare(l, node, sinks.capacity);
                 if(sp < sinks.minSpare) continue;
                 int x = t % g.w, y = t / g.w;
                 for(int d = 0; d < 4; d++){
@@ -161,40 +173,53 @@ public final class PathFinder{
     }
 
     private void expand(Layout l, int state, int c, int[] tileCost){
-        int v = state >> 2, dv = state & 3, vx = v % g.w, vy = v / g.w;
+        int v = state >> 2, dv = state & 3, join = joinTile[state];
+        float sp = spare[state];
         boolean nearCore = succ[state] == END_CORE, tile = succ[state] == END_DEMAND && onTile;
         for(int d = 0; d < 4; d++){
             if(d == Dir.opposite(dv)) continue;
-            int turn = d == dv ? 0 : nearCore ? NEAR_CORE_TURN : TURN;
-            int ux = vx - Dir.DX[d], uy = vy - Dir.DY[d];
-            if(!g.in(ux, uy)) continue;
-            int u = g.idx(ux, uy);
-            if(l.isOpen(ux, uy)){
-                push(u * 4 + d, c + tileCost[u] + turn, state, STEP, spare[state], joinTile[state]);
+            int back = Dir.opposite(d), u = g.next[v * 4 + back], sum = c + (d == dv ? 0 : nearCore ? NEAR_CORE_TURN : TURN);
+            if(u == -1) continue;
+            if(open[u]){
+                push(u * 4 + d, sum + tileCost[u], state, STEP, sp, join);
                 continue;
             }
             if(junctions && l.occ[u] > 0){
-                int jx = ux, jy = uy, crossed = 0;
-                while(g.in(jx, jy) && crossed < 4 && l.occ[g.idx(jx, jy)] > 0 && l.crossable(g.idx(jx, jy), d)){
+                int j = u, crossed = 0;
+                while(j != -1 && crossed < 4 && l.occ[j] > 0 && crossable(l, j, d)){
                     crossed++;
-                    jx -= Dir.DX[d];
-                    jy -= Dir.DY[d];
+                    j = g.next[j * 4 + back];
                 }
-                if(crossed > 0 && l.isOpen(jx, jy)){
-                    int j = g.idx(jx, jy);
-                    push(j * 4 + d, c + tileCost[j] + turn + crossed * JUNCTION, state, crossed, spare[state], joinTile[state]);
-                }
+                if(crossed > 0 && j != -1 && open[j]) push(j * 4 + d, sum + tileCost[j] + crossed * JUNCTION, state, crossed, sp, join);
             }
-            //the end of a bridge hands items to everything around it
-            if(bridgeRange > 0 && (tile || !quiet(l, vx, vy, dv, Dir.opposite(d)))) continue;
-            for(int k = 2; k <= bridgeRange; k++){
-                int bx = vx - k * Dir.DX[d], by = vy - k * Dir.DY[d];
-                if(!l.isOpen(bx, by)) continue;
-                int b = g.idx(bx, by);
-                push(b * 4 + d, c + tileCost[b] + turn + BRIDGE, state, BRIDGED + k, spare[state], joinTile[state]);
+            if(tile) continue;
+            int b = g.next[u * 4 + back];
+            for(int k = 2; k <= bridgeRange && b != -1; k++, b = g.next[b * 4 + back]){
+                if(!open[b]) continue;
+                //the end of a bridge hands items to everything around it
+                if(sum + tileCost[b] + BRIDGE < cost[b * 4 + d] && quiet(l, v % g.w, v / g.w, dv, back)) push(b * 4 + d, sum + tileCost[b] + BRIDGE, state, BRIDGED + k, sp, join);
                 break;
             }
         }
+    }
+
+    private boolean crossable(Layout l, int tile, int d){
+        int k = tile * 2 + (d & 1);
+        if(crossing[k] == 0) crossing[k] = (byte)(l.crossable(tile, d) ? 1 : 2);
+        return crossing[k] == 1;
+    }
+
+    /** Smallest spare capacity between a node and its sink, like {@link Layout#spare}, but remembered for the time of a search. */
+    private double spare(Layout l, int node, double capacity){
+        int depth = 0, q = node;
+        for(; q >= 0 && Double.isNaN(left[q]); q = l.next[q]) chain[depth++] = q;
+        double s = q >= 0 ? left[q] : capacity;
+        while(depth > 0){
+            q = chain[--depth];
+            s = Math.min(s, Math.min(capacity, l.lines.get(l.lineOf[q] - 1).limit) - l.flow[q]);
+            left[q] = s;
+        }
+        return s;
     }
 
     private boolean clean, onTile;

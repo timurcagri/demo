@@ -146,6 +146,7 @@ public final class Blueprint{
         if(want.block instanceof Catalog.Drill d) return is.block instanceof Catalog.Drill e && e.size == d.size && (e == d || e.tier >= d.tier);
         //where pipes branch off later, a router takes the place of the conduit; elsewhere it would only waste water
         if(want.block == cat.conduit) return is.block == cat.liquidRouter && branches[g.idx(want.x, want.y)] || is.block == want.block && is.rotation == want.rotation;
+        if(want.alone != null && is.block instanceof Catalog.Belt c) return c.nominal >= want.alone.nominal - 1e-6 && is.rotation == want.rotation;
         if(is.block != want.block) return false;
         if(want.configKind == Placement.NO_CONFIG){
             //the end of a bridge must not lead anywhere else
@@ -175,6 +176,28 @@ public final class Blueprint{
         return s.type == Economy.DEMAND ? links.get(s.object).removes : List.of();
     }
 
+    /** Notes what a step changes, on a grid that may have a different origin. */
+    public void carryOut(Economy.Step s, int[] treeBelts, Standing on, Grid to){
+        int dx = g.offX - to.offX, dy = g.offY - to.offY;
+        Ground ground = new Ground(){
+            @Override
+            public Placement at(int x, int y){
+                Placement p = on.at(x + dx, y + dy);
+                return p == null ? null : p.shift(-dx, -dy);
+            }
+
+            @Override
+            public boolean core(int x, int y){
+                return on.core(x + dx, y + dy);
+            }
+        };
+        for(Placement p : removals(s)){
+            Placement q = on.at(p.x + dx, p.y + dy);
+            if(q != null && q.block instanceof Catalog.Drill) on.remove(q);
+        }
+        for(Placement p : parts(s, treeBelts)) if(!stands(p, ground)) on.replace(p.shift(dx, dy));
+    }
+
     /** Reads the state of the blueprint from the ground; everything else is taken from {@code like}. */
     public Economy.Start survey(Ground ground, Economy.Start like){
         Economy.Start s = Economy.Start.fresh(this, like.stock, like.core);
@@ -197,6 +220,7 @@ public final class Blueprint{
                     if(wide[l][k] > 0){
                         any[wide[l][k]][treeOf[l]] = true;
                         if(!stands(belt(l, k, 2), ground)) slow[wide[l][k]][treeOf[l]] = true;
+                        else if(!layout.isCrossing(layout.lines.get(l).tiles[k])) s.fastBelts[wide[l][k]][treeOf[l]]++;
                     }
                 }
             }
@@ -248,6 +272,22 @@ public final class Blueprint{
             }
         }
         return s;
+    }
+
+    /** Tells the next round of planning what there is of this blueprint, and what was still planned. */
+    public void describe(Economy.Start state, Problem to){
+        Grid o = to.grid;
+        int dx = g.offX - o.offX, dy = g.offY - o.offY;
+        to.lines = lines(state, o, true);
+        to.plannedLines = lines(state, o, false);
+        for(int i = 0; i < drills.size(); i++){
+            Drill d = drills.get(i);
+            Placement p = d.placement(0).shift(dx, dy);
+            if(state.drillLevel[i] == -1) to.plannedDrills.add(p);
+            if(d.line == -1 || !o.in(p.x, p.y)) continue;
+            int t = layout.lines.get(d.line).tiles[d.pos], x = t % g.w + dx, y = t / g.w + dy;
+            if(o.in(x, y)) to.feeds.put(o.idx(p.x, p.y), o.idx(x, y));
+        }
     }
 
     /**
@@ -497,7 +537,7 @@ public final class Blueprint{
             return Placement.link(cat.bridge, x, y, 0, n % g.w - x, n / g.w - y);
         }
         if(role == Line.BRIDGE_OUT) return new Placement(cat.bridge, x, y, 0);
-        if(layout.isCrossing(t)) return new Placement(cat.junction, x, y, 0);
-        return new Placement(wide[line][pos] > 0 && wide[line][pos] <= level ? fast : basic, x, y, l.dirs[pos]);
+        Catalog.Belt b = wide[line][pos] > 0 && wide[line][pos] <= level ? fast : basic;
+        return layout.isCrossing(t) ? Placement.crossing(cat.junction, x, y, l.dirs[pos], b) : new Placement(b, x, y, l.dirs[pos]);
     }
 }

@@ -153,7 +153,7 @@ public final class Layout{
     public Layout duplicate(java.util.function.IntPredicate sites){
         Layout r = new Layout(this);
         for(Line line : lines) r.addLine(line);
-        for(int[] d : drills) if(sites.test(d[0])) r.addStanding(d[0]);
+        for(int[] d : drills) if(sites.test(d[0])) r.addStanding(d[0], d[1] < 0 ? -1 : d[1] % n);
         return r;
     }
 
@@ -177,6 +177,11 @@ public final class Layout{
         for(int dy = 0; dy < size; dy++){
             for(int dx = 0; dx < size; dx++) if(g.in(x + dx, y + dy) && occ[g.idx(x + dx, y + dy)] == FREE) occ[g.idx(x + dx, y + dy)] = RESERVED;
         }
+    }
+
+    /** Gives a tile free that has been reserved. */
+    public void release(int x, int y){
+        if(g.in(x, y) && occ[g.idx(x, y)] == RESERVED) occ[g.idx(x, y)] = FREE;
     }
 
     public boolean isFree(int x, int y){
@@ -325,20 +330,27 @@ public final class Layout{
         return true;
     }
 
-    /** Puts a drill that already stands on the plan; false if it is not connected to anything. */
-    public boolean addStanding(int s){
+    /**
+     * Puts a drill that already stands on the plan; false if it is not connected to anything.
+     *
+     * @param tile the belt that it has been serving so far, or -1
+     */
+    public boolean addStanding(int s, int tile){
         for(int dy = 0; dy < sites.size[s]; dy++){
             for(int dx = 0; dx < sites.size[s]; dx++) if(occ[g.idx(sites.x[s] + dx, sites.y[s] + dy)] != FREE) return false;
         }
-        int node = attach(s, 1e9);
+        int node = attach(s, 1e9, tile, false);
         if(node == NONE) return false;
         addDrill(s, node);
         return true;
     }
 
-    /** Line and position that a building on the site would deliver to; {-1, 0} for the core, null for nothing. */
+    /**
+     * Line and position that a drill which stands on the site delivers to, as long as the belts for single items that are planned
+     * beside it are not there; {-1, 0} for the core, null for nothing.
+     */
     public int[] outlet(int s){
-        int node = attach(s, 1e9);
+        int node = attach(s, 1e9, -1, true);
         if(node == NONE) return null;
         if(node < 0) return new int[]{-1, 0};
         int line = lineOf[node] - 1;
@@ -349,9 +361,12 @@ public final class Layout{
      * Best belt for a drill on the site: among the lines that it touches the one with the most spare capacity, and on that line
      * the tile closest to the sink. Returns TO_CORE when it touches the core, NONE if it touches nothing usable or would pollute a
      * dedicated line.
+     *
+     * @param tile belt that is preferred to all others, or -1
+     * @param passing whether the drill is going to vanish before anything can get on a dedicated line
      */
-    int attach(int s, double capacity){
-        int sx = sites.x[s], sy = sites.y[s], sz = sites.size[s], best = NONE;
+    int attach(int s, double capacity, int tile, boolean passing){
+        int sx = sites.x[s], sy = sites.y[s], sz = sites.size[s], best = NONE, wanted = NONE;
         double bestSpare = -1;
         boolean core = false;
         for(int side = 0; side < 4; side++){
@@ -364,13 +379,17 @@ public final class Layout{
                     continue;
                 }
                 int t = g.idx(x, y);
-                if(pure[t] != -1 && pure[t] != sites.item[s]) return NONE;
+                if(pure[t] != -1 && pure[t] != sites.item[s]){
+                    if(passing) continue;
+                    return NONE;
+                }
                 int node = node(t);
                 if(node == -1 || role[node] == Line.BRIDGE_OUT || fixed[t]) continue;
                 //belts and bridges do not take anything from the side that they lead to
                 if(role[node] == Line.BELT && dir[node] == Dir.opposite(side)) continue;
                 if(role[node] == Line.BRIDGE_IN && Dir.of(next[node] % n % g.w - x, next[node] % n / g.w - y) == Dir.opposite(side)) continue;
                 if(pure[t] != -1 && posOf(lineOf[node] - 1, t) >= lines.get(lineOf[node] - 1).open) continue;
+                if(t == tile) wanted = node;
                 if(best != NONE && lineOf[best] == lineOf[node]){
                     if(downstream(best, node)) best = node;
                     continue;
@@ -382,7 +401,7 @@ public final class Layout{
                 }
             }
         }
-        return core ? TO_CORE : best;
+        return core ? TO_CORE : wanted != NONE ? wanted : best;
     }
 
     /** Every belt tile on which a drill on the site puts items, as pairs of line and position; it serves them in turns. */
@@ -519,11 +538,6 @@ public final class Layout{
         int[] t = lines.get(line).tiles;
         for(int k = 0; k < t.length; k++) if(t[k] == tile) return k;
         return -1;
-    }
-
-    /** Items per second over a tile of a line, at the reference drill level. */
-    public double flowAt(int line, int pos){
-        return flow[nodeOf(lines.get(line).tiles[pos], line + 1)];
     }
 
     /** Line and position fed by the drill with the given index in {@link #drills}, or null if it touches the core. */

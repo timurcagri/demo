@@ -20,6 +20,8 @@ public final class Grid{
     public final boolean[] accepts;
     /** Tiles that a conveyor of the player leads to. */
     public final boolean[] fed;
+    /** Per tile * 4 + direction: the next tile in that direction, or -1. */
+    public final int[] next;
     /** Lower left corner and size of the core. */
     public int coreX, coreY, coreSize;
 
@@ -36,6 +38,11 @@ public final class Grid{
         emits = new boolean[w * h];
         accepts = new boolean[w * h];
         fed = new boolean[w * h];
+        next = new int[w * h * 4];
+        for(int k = 0; k < next.length; k++){
+            int x = (k >> 2) % w + Dir.DX[k & 3], y = (k >> 2) / w + Dir.DY[k & 3];
+            next[k] = in(x, y) ? idx(x, y) : -1;
+        }
     }
 
     public int idx(int x, int y){

@@ -25,6 +25,7 @@ public final class PlanDemo{
             ExecutorService pool = Executors.newFixedThreadPool(threads);
             Planner planner = new Planner(pool, threads);
             planner.verbose = true;
+            planner.seed = Integer.getInteger("qm.seed", 1);
             planner.repeatable = Boolean.parseBoolean(System.getProperty("qm.repeatable", "true"));
             Play.ChargedBrain brain = new Play.ChargedBrain();
             Plan[] out = {null};

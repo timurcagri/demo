@@ -41,9 +41,9 @@ public final class Agent{
     public double[] fixedPrices, reserve;
     /** Seconds of computation for the first plan, for improvements of the schedule and for new ground plans. */
     public double firstBudget = 1, refineBudget = 1.5, rebuildBudget = 4;
-    /** Seconds between improvements, and how many of them pass until the ground plan is questioned as well. */
+    /** Seconds between improvements, and how many of them pass at most until the ground plan is questioned as well. */
     public double pause = 12;
-    public int rebuildEvery = 3;
+    public int patience = 5;
 
     private final Brain brain;
     private final Strategy strategy;
@@ -65,7 +65,10 @@ public final class Agent{
     private long tick, thinkAt, thoughtAt, starving;
     /** Tick at which the first of the buildings that have been lost since the last thought was destroyed, or -1. */
     private long hurtAt = -1;
-    private int thoughts;
+    /** Number of times that the ground plan has been questioned. */
+    private int designs;
+    /** How many improvements it takes until that happens again: the next one while it leads to something, more and more when it does not. */
+    private int wait, calm;
     /** Whether a new ground plan is needed, and whether the present one has been made in a hurry. */
     private boolean rebuild, hasty;
     private double[] income;
@@ -529,7 +532,7 @@ public final class Agent{
         hurtAt = -1;
         Planner.Request q = new Planner.Request();
         //plans for a new situation are made in a hurry; so the ground plan is questioned again soon
-        q.rebuild = fresh || hasty || still || thoughts % rebuildEvery == 0;
+        q.rebuild = fresh || hasty || still || --wait <= 0;
         double budget = fresh ? firstBudget : q.rebuild ? rebuildBudget : refineBudget;
         hasty = fresh;
         stale = false;
@@ -558,11 +561,8 @@ public final class Agent{
             quota = fresh ? 0 : ahead.count - active.size();
             p.stock = ahead.state.stock;
             for(int k = 0; k < p.stock.length; k++) p.stock[k] = Math.max(p.stock[k], -50);
-            int dx = plan.bp.g.offX - p.grid.offX, dy = plan.bp.g.offY - p.grid.offY;
-            for(int k = 0; k < ahead.count; k++) for(Placement o : plan.bp.parts(line.get(k), ahead.state.treeBelts)) p.standing.replace(o.shift(dx, dy));
-            p.lines = plan.bp.lines(ahead.state, p.grid, true);
-            p.plannedLines = plan.bp.lines(ahead.state, p.grid, false);
-            for(int k = 0; k < plan.bp.drills.size(); k++) if(ahead.state.drillLevel[k] == -1) p.plannedDrills.add(plan.bp.drills.get(k).placement(0).shift(dx, dy));
+            for(int k = 0; k < ahead.count; k++) plan.bp.carryOut(line.get(k), ahead.state.treeBelts, p.standing, p.grid);
+            plan.bp.describe(ahead.state, p);
             if(!fresh){
                 q.current = plan;
                 q.from = ahead.state;
@@ -582,7 +582,10 @@ public final class Agent{
         }
         if(rebuild) queue.clear();
         rebuild = false;
-        q.round = thoughts++;
+        if(q.rebuild){
+            q.round = designs++;
+            wait = calm = Math.min(calm + 1, patience);
+        }
         brain.submit(() -> strategy.plan(q));
     }
 
@@ -647,6 +650,7 @@ public final class Agent{
         quota = Integer.MAX_VALUE;
         if(plan == null || p.bp != plan.bp){
             works = new Works(p.bp, team);
+            wait = calm = 0;
             if(plan != null){
                 rebuilt++;
                 if(log != null) log.accept("new ground plan " + p.bp.variant + ", value " + Math.round(p.value));
@@ -664,7 +668,8 @@ public final class Agent{
         }
         measure();
         adopted++;
-        thinkAt = pause > 1e6 ? Long.MAX_VALUE : tick + (long)((hasty ? 0.5 : pause) * 60);
+        //while the ground plan is getting better, there is no time to lose
+        thinkAt = pause > 1e6 ? Long.MAX_VALUE : tick + (long)((calm == 0 ? 0.5 : pause) * 60);
     }
 
     //endregion

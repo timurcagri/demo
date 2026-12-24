@@ -1,3 +1,6 @@
+This repository contains two independent things: the tower defense game described below, and
+[Quartermaster](mindustry-quartermaster/README.md), a mod for Mindustry that runs a team's economy.
+
 # Tower Defense (Java)
 
 A classic tower defense game written in plain Java Swing — no dependencies,

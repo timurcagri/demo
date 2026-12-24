@@ -51,8 +51,9 @@ public final class Economy{
         public int[] drillLevel;
         /** Index per line from which all further tiles are built; the line's length when nothing is. */
         public int[] lineBuilt;
-        /** Which of the {@link Blueprint#wide} tiles of each tree have the faster belt. */
+        /** Which of the {@link Blueprint#wide} tiles of each tree have the faster belt, and how many tiles of either kind had it to begin with. */
         public int[] treeBelts;
+        public int[][] fastBelts;
         /** Recipe per slot, -1 where nothing stands. */
         public int[] lineSlot, coreSlot;
         /** Power mode per core slot. */
@@ -81,6 +82,7 @@ public final class Economy{
             s.lineBuilt = new int[bp.lineCount];
             for(int i = 0; i < bp.lineCount; i++) s.lineBuilt[i] = bp.layout.lines.get(i).length();
             s.treeBelts = new int[bp.treeCount];
+            s.fastBelts = new int[3][bp.treeCount];
             s.lineSlot = new int[bp.lineSlots.size()];
             Arrays.fill(s.lineSlot, -1);
             s.coreSlot = new int[bp.coreSlots.size()];
@@ -129,6 +131,8 @@ public final class Economy{
     private int groups;
     private int[][] gDrills;
     private int[] gTree, gItem;
+    /** Group of each drill. */
+    private int[] groupOf;
     private int[] dLine, dPos, dTree, dItem;
     private double[] dLatency;
     /** Items per second for each level, without and with water. */
@@ -394,11 +398,13 @@ public final class Economy{
         }
         groups = by.size();
         gDrills = new int[groups][];
+        groupOf = new int[bp.drills.size()];
         gTree = new int[groups];
         gItem = new int[groups];
         int g = 0;
         for(List<Integer> list : by.values()){
             gDrills[g] = order(list);
+            for(int d : list) groupOf[d] = g;
             gTree[g] = dTree[list.get(0)];
             gItem[g] = dItem[list.get(0)];
             g++;
@@ -1242,7 +1248,7 @@ public final class Economy{
                 int next = treeBelts[a] + 1;
                 if(next == 1 && !widens[1][a]) next++;
                 if(next > 2 || !widens[next][a]) return false;
-                int count = 0;
+                int count = -start.fastBelts[next][a];
                 for(int l = 0; l < lines; l++) if(bp.treeOf[l] == a) count += preWide[next][l][len[l]] - preWide[next][l][Math.min(len[l], lineBuilt[l])];
                 if(count == 0) return false;
                 object = a;
@@ -1620,9 +1626,9 @@ public final class Economy{
                 for(int iter = 0; iter < 8 && w > 1e-6; iter++){
                     double limit = next();
                     advance(Math.min(w, limit + 1e-6));
-                    if(t + b > horizon) break;
                     w = wait(mainCost);
-                    if(w > 4 * w0 + 60) break;
+                    //it may take much longer now, perhaps too long
+                    if(t + w + b > horizon || w > 4 * w0 + 60) break;
                 }
                 if(w > 1e-3 || t + b > horizon){
                     k++;
@@ -1927,6 +1933,7 @@ public final class Economy{
         for(int i = 0; i < level.length; i++) if(level[i] < 0) r.drillLevel[i] = -1;
         r.lineBuilt = lineBuilt.clone();
         r.treeBelts = treeBelts.clone();
+        r.fastBelts = start.fastBelts;
         r.waterDone = waterDone.clone();
         r.waterRest = start.waterRest.clone();
         for(int k = 0; k < waterDone.length; k++) if(waterDone[k] != start.waterDone[k]) r.waterRest[k] = null;
@@ -1943,6 +1950,15 @@ public final class Economy{
     /** Net income per catalog item in a given state. */
     public double[] income(Start at){
         return flows(at)[0];
+    }
+
+    /** Value per second of what the core gains and of what the demands get. */
+    public double gain(Start at){
+        Economy e = at == start ? this : new Economy(bp, at, unpack(price), surplus, horizon, discount);
+        e.reset();
+        double v = e.demandValue;
+        for(int i = 0; i < e.m; i++) v += e.price[i] * e.net[i];
+        return v;
     }
 
     /** Items per second that the core gains, and those that buildings deliver there, of which factories may take some out again. */
@@ -1984,6 +2000,11 @@ public final class Economy{
         return String.format("time average %.0f final %.0f surplus %.0f | wealth %.1f recomputed %.1f created %.1f", integral * discount, wealth * Math.exp(-discount * horizon), credit, wealth, w, created);
     }
 
+    /** What the last simulation credited for deliveries and for items that do not fit into the core any more. */
+    public double surplus(){
+        return credit;
+    }
+
     /** Items that the last simulation created out of nothing; a consistency check. */
     public double imbalance(){
         return created;
@@ -2023,26 +2044,80 @@ public final class Economy{
         return -1;
     }
 
-    /** Expresses a schedule for another blueprint in the tokens of this one, as far as there are counterparts. */
+    /**
+     * Expresses a schedule for another blueprint in the tokens of this one, as far as there are counterparts: the drill in the same
+     * place or else the closest one for the same item; for everything else, the same kind of step for the same tree, or for any.
+     */
     public int[] translate(Economy from, int[] seq){
         Map<Long, List<Integer>> same = new HashMap<>(), alike = new HashMap<>();
         for(int c = 0; c < tokens; c++){
             same.computeIfAbsent(key(c, true), k -> new ArrayList<>()).add(c);
             alike.computeIfAbsent(key(c, false), k -> new ArrayList<>()).add(c);
         }
-        int[] used = new int[tokens], out = new int[seq.length];
+        List<Step> steps = new ArrayList<>();
+        from.simulate(seq, seq.length, steps);
+        int[] partner = partners(from, steps), used = new int[tokens], out = new int[steps.size()];
         int n = 0;
-        for(int c : seq){
+        for(Step st : steps){
             int hit = -1;
-            for(int pass = 0; pass < 2 && hit == -1; pass++){
-                List<Integer> l = pass == 0 ? same.get(from.key(c, true)) : alike.get(from.key(c, false));
-                if(l != null) for(int q : l) if(hit == -1 && used[q] < tMax[q]) hit = q;
+            if(st.type == NEW || st.type == UPGRADE){
+                int d = partner[st.object], id = from.bp.drills.get(st.object).levels[st.variant].id;
+                for(int c = 0; d != -1 && c < tokens && hit == -1; c++){
+                    if(tType[c] == st.type && tA[c] == groupOf[d] && bp.drills.get(d).levels[tB[c]].id == id && used[c] < tMax[c]) hit = c;
+                }
+            }else{
+                for(int pass = 0; pass < 2 && hit == -1; pass++){
+                    List<Integer> l = pass == 0 ? same.get(from.key(st.token, true)) : alike.get(from.key(st.token, false));
+                    if(l != null) for(int q : l) if(hit == -1 && used[q] < tMax[q]) hit = q;
+                }
             }
             if(hit == -1) continue;
             used[hit]++;
             out[n++] = hit;
         }
         return Arrays.copyOf(out, n);
+    }
+
+    /** Farthest distance, in tiles, to a drill that can take the place of another one. */
+    private static final int FAR = 20;
+
+    /** For each drill of another blueprint, the one here that takes its place, or -1. Drills that are built early choose first. */
+    private int[] partners(Economy from, List<Step> steps){
+        int[] r = new int[from.bp.drills.size()];
+        Arrays.fill(r, -1);
+        boolean[] taken = new boolean[bp.drills.size()];
+        int dx = from.bp.g.offX - bp.g.offX, dy = from.bp.g.offY - bp.g.offY;
+        for(int near = 0; near < 2; near++){
+            for(Step st : steps){
+                if(st.type != NEW && st.type != UPGRADE || r[st.object] != -1) continue;
+                Blueprint.Drill o = from.bp.drills.get(st.object);
+                int least = near == 0 ? 1 : FAR;
+                for(int d = 0; d < taken.length; d++){
+                    Blueprint.Drill q = bp.drills.get(d);
+                    if(taken[d] || q.ghost || q.item != o.item || q.size != o.size) continue;
+                    int away = Math.abs(q.x - o.x - dx) + Math.abs(q.y - o.y - dy);
+                    if(away >= least) continue;
+                    least = away;
+                    r[st.object] = d;
+                }
+                if(r[st.object] != -1) taken[r[st.object]] = true;
+            }
+        }
+        return r;
+    }
+
+    /** How many more steps of each kind there are than in another blueprint. */
+    public int[] additions(Economy other){
+        Map<Long, Integer> known = new HashMap<>();
+        for(int c = 0; c < other.tokens; c++) known.merge(other.key(c, true), other.tMax[c], Integer::sum);
+        int[] r = tMax.clone();
+        for(int c = 0; c < tokens; c++){
+            int k = Math.min(r[c], known.getOrDefault(key(c, true), 0));
+            if(k == 0) continue;
+            r[c] -= k;
+            known.merge(key(c, true), -k, Integer::sum);
+        }
+        return r;
     }
 
     public String describe(int token){

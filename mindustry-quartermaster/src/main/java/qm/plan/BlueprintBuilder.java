@@ -230,11 +230,18 @@ public final class BlueprintBuilder{
     /** Finds the belts where a junction, left over from a crossing, can stay. */
     private void markStraight(Blueprint bp){
         Layout l = bp.layout;
-        //what factories and gates hand to a junction gets to the other side of it, where somebody may take it who must not get it
+        //what is handed to a junction gets to the other side of it, where somebody may take it who must not get it
         Placement[] hands = new Placement[g.w * g.h];
         for(Slot s : bp.lineSlots) for(List<Placement> parts : s.parts) if(parts != null) for(Placement q : parts) cover(hands, q);
         for(Slot s : bp.coreSlots) for(List<Placement> parts : s.parts) if(parts != null) for(Placement q : parts) cover(hands, q);
-        for(Placement q : ground.all()) cover(hands, q);
+        for(Blueprint.Drill d : bp.drills) cover(hands, d.placement(0));
+        Set<Integer> used = new HashSet<>();
+        for(Line line : l.lines) for(int t : line.tiles) used.add(t);
+        for(Placement q : ground.all()){
+            //belts that nobody needs any more are taken down when they lead into such a junction
+            boolean belt = q.block instanceof Catalog.Belt || q.block == cat.junction || q.block == cat.bridge;
+            if(!belt || used.contains(g.idx(q.x, q.y))) cover(hands, q);
+        }
         for(int i = 0; i < bp.lineCount; i++){
             Line ln = l.lines.get(i);
             for(int t : ln.tiles) if(l.isFixed(t) && !l.isCrossing(t)) bp.straight[t] = true;
@@ -246,21 +253,30 @@ public final class BlueprintBuilder{
                 for(SupplyPlanner.Link link : bp.links) fed |= link.line == i && link.pos == k;
                 for(int o = 0; o < bp.lineCount; o++) fed |= bp.parent[o] == i && bp.parentPos[o] == k;
                 for(int s = 1; s < 4; s += 2){
-                    int side = ln.dirs[k] + s & 3, x = p.x + Dir.DX[side], y = p.y + Dir.DY[side], ox = p.x - Dir.DX[side], oy = p.y - Dir.DY[side];
-                    if(!l.isPure(ox, oy) && !(g.in(ox, oy) && g.accepts[g.idx(ox, oy)])) continue;
-                    Placement q = g.in(x, y) ? hands[g.idx(x, y)] : null;
-                    fed |= q != null && (!(q.block instanceof Catalog.Belt) || q.rotation == Dir.opposite(side));
+                    int side = ln.dirs[k] + s & 3, ox = p.x - Dir.DX[side], oy = p.y - Dir.DY[side];
+                    if(l.isPure(ox, oy) || g.in(ox, oy) && g.accepts[g.idx(ox, oy)]) fed |= handed(hands, p.x, p.y, side);
                 }
                 if(!fed) bp.straight[ln.tiles[k]] = true;
             }
         }
     }
 
+    /** Whether something hands items to a junction from one side, directly or over more junctions. */
+    private boolean handed(Placement[] hands, int x, int y, int side){
+        Placement q;
+        do{
+            x += Dir.DX[side];
+            y += Dir.DY[side];
+            q = g.in(x, y) ? hands[g.idx(x, y)] : null;
+        }while(q != null && q.block == cat.junction);
+        return q != null && (!(q.block instanceof Catalog.Belt) || q.rotation == Dir.opposite(side));
+    }
+
     /** Notes on which tiles something stands that passes items on or makes some. */
     private void cover(Placement[] tiles, Placement q){
         Catalog.Block b = q.block;
         boolean gate = b == cat.underflow || b == cat.overflow || b == cat.sorter || b == cat.invertedSorter || b == cat.router || b == cat.bridge || b == cat.unloader || b == cat.junction;
-        if(!gate && !(b instanceof Catalog.Crafter) && !(b instanceof Catalog.Belt)) return;
+        if(!gate && !(b instanceof Catalog.Crafter) && !(b instanceof Catalog.Belt) && !(b instanceof Catalog.Drill)) return;
         for(int y = q.y; y < q.y + b.size; y++) for(int x = q.x; x < q.x + b.size; x++) if(g.in(x, y)) tiles[g.idx(x, y)] = q;
     }
 
@@ -274,7 +290,7 @@ public final class BlueprintBuilder{
     /** Tiles that hold or are going to hold a gate. */
     private final Set<Integer> gates = new HashSet<>();
 
-    /** Finds the belt tiles that need the faster belt when every drill has reached its final level. */
+    /** Finds the belt tiles that need the faster belt when every drill has reached its final level. Where it stands already it counts from the start. */
     private void markWide(Blueprint bp){
         if(bp.fast == null) return;
         boolean[] wet = new boolean[bp.drills.size()];
@@ -300,8 +316,9 @@ public final class BlueprintBuilder{
                     int[] tiles = bp.layout.lines.get(i).tiles;
                     for(int k = 0; k < tiles.length; k++){
                         if(flow[i][k] <= bp.basic.capacity * 1.02) continue;
-                        if(pass == 0) stuck[bp.treeOf[i]] |= !g.usable(tiles[k] % g.w, tiles[k] / g.w);
-                        else if(!stuck[bp.treeOf[i]]) bp.wide[i][k] = level;
+                        boolean there = bp.stands(new Placement(bp.fast, tiles[k] % g.w, tiles[k] / g.w, bp.layout.lines.get(i).dirs[k]), ground);
+                        if(pass == 0) stuck[bp.treeOf[i]] |= !there && !g.usable(tiles[k] % g.w, tiles[k] / g.w);
+                        else if(!stuck[bp.treeOf[i]]) bp.wide[i][k] = there ? 1 : level;
                     }
                 }
             }
@@ -324,7 +341,7 @@ public final class BlueprintBuilder{
         for(int i = 0; i < bp.lineCount; i++) if(bp.parent[i] != -1) joins.add(((long)bp.parent[i] << 32) | bp.parentPos[i]);
 
         //factories that stand; one between two belts belongs to the belt that brings more of what it needs
-        Map<Placement, Double> served = new HashMap<>();
+        Map<Integer, Double> served = new HashMap<>();
         for(int i = 0; i < bp.lineCount; i++){
             Line ln = l.lines.get(i);
             for(int k = 1; k < ln.length(); k++){
@@ -337,8 +354,9 @@ public final class BlueprintBuilder{
                     s.tree = bp.treeOf[i];
                     Placement factory = factory(s);
                     double supply = supply(bp, i, k)[cat.crafters.indexOf((Catalog.Crafter)factory.block)];
-                    if(supply <= served.getOrDefault(factory, -1.0)) continue;
-                    if(served.put(factory, supply) != null) bp.lineSlots.removeIf(o -> factory.equals(factory(o)));
+                    int at = g.idx(factory.x, factory.y);
+                    if(supply <= served.getOrDefault(at, -1.0)) continue;
+                    if(served.put(at, supply) != null) bp.lineSlots.removeIf(o -> factory.same(factory(o)));
                     bp.lineSlots.add(s);
                 }
             }

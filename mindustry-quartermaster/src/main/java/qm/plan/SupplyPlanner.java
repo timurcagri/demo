@@ -164,7 +164,17 @@ public final class SupplyPlanner{
         open.sort(Comparator.comparingInt(i -> g.coreDistance(p.demands.get(i).x, p.demands.get(i).y)));
         for(int i : open) connect(l, i);
         number(l);
+        //where the player wants an item nothing else is built, even if there is no way to get it there
+        held = new boolean[problems.length];
+        for(int i = 0; i < held.length; i++){
+            Demand d = p.demands.get(i);
+            held[i] = problems[i] != null && d.size == 0 && l.isFree(d.x, d.y);
+            if(held[i]) l.reserve(d.x, d.y, 1);
+        }
     }
+
+    /** Which empty demand tiles are only kept free. */
+    private boolean[] held;
 
     /** Keeps others away from the places where a dedicated belt hands out items: behind bridges, and in front of an empty demand tile. */
     private void guard(Layout l, Line line){
@@ -551,7 +561,13 @@ public final class SupplyPlanner{
                 tap(l, o);
             }
         }
-        for(int i = 0; i < problems.length; i++) if(NO_WAY.equals(problems[i]) || NO_ROOM.equals(problems[i])) direct(l, i);
+        for(int i = 0; i < problems.length; i++){
+            if(!NO_WAY.equals(problems[i]) && !NO_ROOM.equals(problems[i])) continue;
+            Demand d = p.demands.get(i);
+            if(held[i]) l.release(d.x, d.y);
+            direct(l, i);
+            if(held[i] && problems[i] != null) l.reserve(d.x, d.y, 1);
+        }
     }
 
     private void unloader(Layout l, Outlet o){

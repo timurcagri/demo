@@ -36,6 +36,10 @@ class PlannerTest{
         return planner;
     }
 
+    private static Economy economy(Plan plan){
+        return plan.economy(plan.start);
+    }
+
     private static double spent(Plan plan){
         double sum = 0;
         for(Economy.Step s : plan.steps) for(double c : s.cost) sum += c;
@@ -55,6 +59,32 @@ class PlannerTest{
             }
             eco.simulate(plan.seq, plan.seq.length, null);
             assertEquals(0, eco.imbalance(), 1e-3, "items out of nothing");
+        });
+    }
+
+    /** Factories that are built early run out of everything while others are waited for: the value has to be what the stock over time adds up to. */
+    @ParameterizedTest
+    @ValueSource(strings = {"default/archipelago", "default/triad", "serpulo/taintedWoods"})
+    void countsEverythingOnce(String map) throws Throwable{
+        on(map, (planner, p) -> {
+            p.horizon = 150;
+            Arrays.fill(p.stock, 300);
+            Economy eco = economy(planner.plan(p, 600));
+            Random r = new Random(1);
+            double d = p.impatience / p.horizon, step = 1;
+            List<Integer> all = new ArrayList<>();
+            for(int t = 0; t < eco.tMax.length; t++) for(int k = 0; k < eco.tMax[t]; k++) all.add(t);
+            for(int k = 0; k < 300; k++){
+                Collections.shuffle(all, r);
+                Set<Integer> late = new HashSet<>();
+                for(int t = 0; t < eco.tMax.length; t++) if(eco.tType[t] != Economy.CORE_FACTORY || r.nextInt(3) == 0) late.add(t);
+                all.sort(Comparator.comparing(late::contains));
+                int[] seq = all.stream().mapToInt(i -> i).toArray();
+                double sum = eco.value(eco.stockAt(seq, p.horizon - 1e-3)) * Math.exp(-p.impatience);
+                for(double t = step / 2; t < p.horizon; t += step) sum += eco.value(eco.stockAt(seq, t)) * step * Math.exp(-d * t) * d;
+                double value = eco.simulate(seq, seq.length, null) - eco.surplus();
+                assertEquals(sum, value, 0.01 * sum + 20, "schedule " + k);
+            }
         });
     }
 

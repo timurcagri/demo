@@ -13,8 +13,14 @@ public final class Placement{
     public final int configA;
     /** The y offset of a link. */
     public final int configB;
+    /** For the junction where two belts cross: the belt in the direction of the rotation that does as well while the other one is not there. */
+    public final Catalog.Belt alone;
 
     public Placement(Catalog.Block block, int x, int y, int rotation, int configKind, int configA, int configB){
+        this(block, x, y, rotation, configKind, configA, configB, null);
+    }
+
+    private Placement(Catalog.Block block, int x, int y, int rotation, int configKind, int configA, int configB, Catalog.Belt alone){
         this.block = block;
         this.x = x;
         this.y = y;
@@ -22,6 +28,7 @@ public final class Placement{
         this.configKind = configKind;
         this.configA = configA;
         this.configB = configB;
+        this.alone = alone;
     }
 
     public Placement(Catalog.Block block, int x, int y, int rotation){
@@ -36,9 +43,13 @@ public final class Placement{
         return new Placement(block, x, y, rotation, LINK, dx, dy);
     }
 
+    public static Placement crossing(Catalog.Block junction, int x, int y, int rotation, Catalog.Belt alone){
+        return new Placement(junction, x, y, rotation, NO_CONFIG, 0, 0, alone);
+    }
+
     /** The same block at another position. */
     public Placement shift(int dx, int dy){
-        return dx == 0 && dy == 0 ? this : new Placement(block, x + dx, y + dy, rotation, configKind, configA, configB);
+        return dx == 0 && dy == 0 ? this : new Placement(block, x + dx, y + dy, rotation, configKind, configA, configB, alone);
     }
 
     /** Whether the other one is the same block at the same position with the same settings. */

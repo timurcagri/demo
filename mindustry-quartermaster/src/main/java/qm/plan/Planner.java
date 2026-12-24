@@ -25,15 +25,66 @@ public final class Planner{
     }
 
     /** Design decisions that are made before the search starts; several combinations compete. */
-    private static final class Variant{
-        double capacity;
-        int sides;
-        double beltCost = 0.006;
-        long seed;
+    static final class Variant{
+        /** Items per second that one line may carry. */
+        final double capacity;
+        /** Number of sides of the core that are reserved for factories, in addition to those where some stand. */
+        final int sides;
+
+        Variant(double capacity, int sides){
+            this.capacity = capacity;
+            this.sides = sides;
+        }
 
         @Override
         public String toString(){
-            return String.format("cap %.1f sides %d belt %.3f", capacity, sides, beltCost);
+            return String.format("cap %.1f sides %d", capacity, sides);
+        }
+    }
+
+    /** What the ground plans of one round have in common. */
+    private static final class Setting{
+        final Problem p;
+        final Tech tech;
+        /** What stands already. */
+        final Layout inherited;
+        /** Core that can replace the present one, or null. */
+        final Catalog.Core next;
+        /** Sides of the core where factories stand, and others that could be used for some. */
+        final List<BlueprintBuilder.Side> old, free = new ArrayList<>();
+        final double[] price, target;
+        /** What has to be taken down for the demands, and what can be if it is in the way. */
+        final List<Placement> vacated, leftovers;
+
+        Setting(Problem p){
+            this.p = p;
+            Catalog cat = p.cat;
+            int[] ore = p.oreTiles();
+            price = prices(p);
+            tech = new Tech(cat, ore, p.stock, null, p.core.unit);
+
+            if(p.standing == null) p.standing = new Standing(p.grid);
+            vacated = vacate(p, tech);
+            leftovers = withdraw(p);
+            //without drills or belts there is still the unit, which mines and carries by hand
+            List<Catalog.Drill> allowed = cat.belts.isEmpty() ? List.of() : drills(p, tech, ore);
+            Sites sites = new Sites(p.grid, cat, allowed, (x, y, size) -> {
+                Placement q = p.standing.at(x, y);
+                return q != null && q.block instanceof Catalog.Drill && q.block.size == size;
+            });
+            next = nextCore(p, tech);
+            inherited = inherit(p, next, sites);
+            target = targets(p, tech, sites);
+
+            old = BlueprintBuilder.standingSides(p.grid, cat, p.standing, SIDE_DEPTH);
+            BlueprintBuilder.reserve(inherited, old);
+            if(cat.unloader == null || !tech.affordable(cat.unloader, p.stock)) return;
+            for(int dir : new int[]{2, 3, 0, 1}){
+                boolean taken = false;
+                for(BlueprintBuilder.Side o : old) taken |= o.dir == dir;
+                BlueprintBuilder.Side s = new BlueprintBuilder.Side(dir, 1, SIDE_DEPTH);
+                if(!taken && BlueprintBuilder.sideUsable(p.grid, s) && BlueprintBuilder.sideFree(inherited, s)) free.add(s);
+            }
         }
     }
 
@@ -48,7 +99,7 @@ public final class Planner{
         /** Whether the ground plan may be changed as well. */
         public boolean rebuild;
         public long millis;
-        /** Counts the requests, so that different designs get their turn. */
+        /** Counts the questions about the ground plan, so that different designs get their turn. */
         public int round;
     }
 
@@ -58,100 +109,187 @@ public final class Planner{
 
     /** Improves the plan in progress or, if that is clearly better, replaces it by a new one that builds on what stands. */
     public Plan answer(Request q) throws InterruptedException{
-        if(q.current == null) return plan(q.problem, q.millis, null, null, q.round);
-        double[] price = prices(q.problem);
-        Plan refined = polish(q.current.rebase(q.problem, price), q.from, q.rest, q.rebuild ? q.millis / 4 : q.millis);
-        if(!q.rebuild) return refined;
-        Plan fresh = plan(q.problem, q.millis - q.millis / 4, refined.economy(q.from), refined.seq, q.round);
-        if(verbose) System.out.printf("refined %.0f, rebuilt %.0f%n", refined.value, fresh == null ? Double.NaN : fresh.value);
-        return fresh != null && fresh.value > refined.value + Math.abs(refined.value) * ADVANTAGE ? fresh : refined;
+        if(q.current == null) return plan(q.problem, q.millis, null, q.round);
+        Plan now = q.current.rebase(q.problem, prices(q.problem));
+        now.start = q.from;
+        now.seq = q.rest;
+        now.value = now.economy(now.start).simulate(now.seq, now.seq.length, now.steps);
+        return q.rebuild ? plan(q.problem, q.millis, now, q.round) : polish(now, now.start, now.seq, q.millis);
     }
 
     /** By how much a new ground plan has to be better than the current one, to make up for errors of the model. */
-    private static final double ADVANTAGE = 0.01;
+    private static final double ADVANTAGE = 0.003;
 
     public Plan plan(Problem p, long millis) throws InterruptedException{
-        return plan(p, millis, null, null, 0);
+        return plan(p, millis, null, 0);
     }
 
-    /** Computation time in milliseconds that a layout should get at least. */
-    private static final double LAYOUT_TIME = 350;
+    /** Shares of the time for the first ground plans, for the first schedule of each, and for the schedule of the best one in the end. */
+    private static final double DESIGN = 0.3, ROUGH = 0.12, POLISH = 0.2;
+    /** Computation time in milliseconds that is enough for a new layout, and for its first schedule. */
+    private static final long LAYOUT_TIME = 350, SCHEDULE_TIME = 150;
+    /** Milliseconds after which the threads compare what they have found, and those for the schedule of a changed ground plan. */
+    private static final long SLICE = 150, REPAIR = 50;
+    /** Typical nanoseconds that it takes to work out the details of a layout. */
+    private static final long BUILD = 10_000_000;
 
     /**
-     * Makes a new ground plan and a schedule.
+     * Makes a new ground plan and a schedule. Several designs are drawn up first, with a rough idea of what ore, belts and factories
+     * are worth. After that the best one is changed in small steps, and the simulation decides which of them to keep.
      *
-     * @param old a plan in progress whose schedule serves as a hint, may be null
+     * @param current the plan in progress, which stays if nothing better is found; may be null
      */
-    private Plan plan(Problem p, long millis, Economy old, int[] hint, int round) throws InterruptedException{
+    private Plan plan(Problem p, long millis, Plan current, int round) throws InterruptedException{
         long begin = System.currentTimeMillis();
+        Setting s = new Setting(p);
         Catalog cat = p.cat;
-        int[] ore = p.oreTiles();
-        double[] price = prices(p);
-        Tech tech = new Tech(cat, ore, p.stock, null, p.core.unit);
-
-        if(p.standing == null) p.standing = new Standing(p.grid);
-        List<Placement> clears = vacate(p, tech), leftovers = withdraw(p);
-        //without drills or belts there is still the unit, which mines and carries by hand
-        List<Catalog.Drill> allowed = cat.belts.isEmpty() ? List.of() : drills(p, tech, ore);
-        Sites sites = new Sites(p.grid, cat, allowed, (x, y, size) -> {
-            Placement q = p.standing.at(x, y);
-            return q != null && q.block instanceof Catalog.Drill && q.block.size == size;
-        });
-        Catalog.Core next = nextCore(p, tech);
-        Layout base = inherit(p, next, sites);
-
-        List<BlueprintBuilder.Side> used = BlueprintBuilder.standingSides(p.grid, cat, p.standing, SIDE_DEPTH), free = new ArrayList<>();
-        BlueprintBuilder.reserve(base, used);
-        if(cat.unloader != null && tech.affordable(cat.unloader, p.stock)){
-            for(int dir : new int[]{2, 3, 0, 1}){
-                boolean taken = false;
-                for(BlueprintBuilder.Side o : used) taken |= o.dir == dir;
-                BlueprintBuilder.Side s = new BlueprintBuilder.Side(dir, 1, SIDE_DEPTH);
-                if(!taken && BlueprintBuilder.sideUsable(p.grid, s) && BlueprintBuilder.sideFree(base, s)) free.add(s);
-            }
-        }
 
         List<Variant> variants = new ArrayList<>();
         double small = cat.belt().capacity;
         boolean wide = false;
-        for(Catalog.Belt b : cat.belts) if(b.capacity > small && tech.affordable(b, p.stock)) wide = true;
+        for(Catalog.Belt b : cat.belts) if(b.capacity > small && s.tech.affordable(b, p.stock)) wide = true;
         double[] caps = wide ? new double[]{2, 1.4, 1} : new double[]{1.4, 1};
-        int most = Math.min(2, free.size());
+        int most = Math.min(2, s.free.size());
         for(int k = 0; k <= most; k++){
             for(int c = 0; c < caps.length; c++){
                 //every combination of belt capacity and number of core sides, in an order that varies both early on
-                Variant v = new Variant();
-                v.capacity = small * caps[(c + k) % caps.length];
-                v.sides = k == 0 ? Math.min(1, most) : k == 1 ? most : 0;
-                if(k > 0 && v.sides == 1 && most == 1 || k == 2 && used.isEmpty() && !free.isEmpty()) continue;
-                variants.add(v);
+                int sides = k == 0 ? Math.min(1, most) : k == 1 ? most : 0;
+                if(k > 0 && sides == 1 && most == 1 || k == 2 && s.old.isEmpty() && !s.free.isEmpty()) continue;
+                variants.add(new Variant(small * caps[(c + k) % caps.length], sides));
             }
         }
         //only as many designs as there is time for; the others get their turn in later rounds
-        int count = (int)Math.max(1, Math.min(variants.size(), Math.round(millis * 0.5 * threads / LAYOUT_TIME)));
-        count = Math.min(count, limitVariants);
-        Collections.rotate(variants, -(round * count) % variants.size());
-        variants = variants.subList(0, count);
-        for(int k = 0; k < count; k++) variants.get(k).seed = seed * 31 + round * 101L + k;
-
-        long layoutTime = Math.max(150, (long)(millis * 0.5 * threads / count));
-        long roughTime = Math.max(60, (long)(millis * 0.2 * threads / count));
+        int count = current != null ? Math.max(1, threads - 1) : (int)Math.max(1, Math.round(millis * 0.5 * threads / LAYOUT_TIME));
+        count = Math.min(Math.min(count, variants.size()), limitVariants);
+        double share = Math.min(1, threads / (double)count);
+        long layoutTime = Math.min(LAYOUT_TIME, Math.max(150, (long)(millis * DESIGN * share)));
+        long roughTime = Math.min(SCHEDULE_TIME, Math.max(60, (long)(millis * ROUGH * share)));
+        long number = seed * 31 + round * 101L;
         List<Future<Plan>> futures = new ArrayList<>();
-        for(Variant v : variants) futures.add(pool.submit(() -> variant(p, tech, base, next, used, free, price, v, layoutTime, roughTime, old, hint)));
+        //a design that has proved its worth already is a better start than most new ones
+        if(current != null) futures.add(pool.submit(() -> keep(s, current)));
+        for(int k = 0; k < count; k++){
+            Variant v = variants.get((round * count + k) % variants.size());
+            long sd = number + k;
+            futures.add(pool.submit(() -> design(s, v, sd, layoutTime, roughTime, current)));
+        }
         Plan best = null;
         for(Future<Plan> f : futures){
             Plan q = get(f);
-            if(verbose && q != null) System.out.printf("variant %-28s value %.0f drills %d line slots %d core slots %d%n", q.bp.variant, q.value, q.bp.drills.size(), q.bp.lineSlots.size(), q.bp.coreSlots.size());
-            if(q != null && (best == null || q.value > best.value)) best = q;
+            if(verbose) System.out.printf("variant %-16s value %.0f drills %d line slots %d core slots %d%n", q.bp.variant, q.value, q.bp.drills.size(), q.bp.lineSlots.size(), q.bp.coreSlots.size());
+            if(best == null || q.value > best.value) best = q;
         }
-        if(best == null) return null;
+
+        double first = best.value, least = current == null ? Double.NEGATIVE_INFINITY : Math.max(current.value, get(futures.get(0)).value);
+        long nominal = (layoutTime + roughTime) * ((count + threads - 1) / threads) + (current == null ? 0 : REPAIR);
+        for(int k = 1; ; k++){
+            long passed = repeatable ? nominal : System.currentTimeMillis() - begin, slice = Math.min(Math.max(SLICE, millis / 20), (long)(millis * (1 - POLISH)) - passed);
+            if(slice < REPAIR || s.inherited.sites.n == 0 || limitLayouts == 0) break;
+            nominal += slice;
+            futures.clear();
+            Plan from = best;
+            for(int t = 0; t < threads; t++){
+                long sd = number * 1009 + k * 64L + t;
+                futures.add(pool.submit(() -> climb(s, from, sd, slice)));
+            }
+            for(Future<Plan> f : futures){
+                Plan q = get(f);
+                if(q.value > best.value) best = q;
+            }
+        }
+        if(verbose) System.out.printf("changes of the ground plan: value %.0f -> %.0f, present one %.0f%n", first, best.value, least);
+        long left = Math.max(100, millis - (repeatable ? nominal : System.currentTimeMillis() - begin));
+        if(current != null && best.value < least + Math.abs(least) * ADVANTAGE) return polish(current, current.start, current.seq, left);
         //where the new plan uses a tile it replaces what is there anyway
-        for(Placement q : leftovers) if(best.bp.layout.occ[p.grid.idx(q.x, q.y)] <= Layout.FREE) clears.add(q);
+        List<Placement> clears = new ArrayList<>(s.vacated);
+        for(Placement q : s.leftovers) if(best.bp.layout.occ[p.grid.idx(q.x, q.y)] <= Layout.FREE) clears.add(q);
         clears.addAll(best.bp.clears);
         best.bp.clears = clears;
-        long passed = repeatable ? (layoutTime + roughTime) * count / threads : System.currentTimeMillis() - begin;
-        long left = Math.max(100, millis - passed);
         return polish(best, best.start, best.seq, left);
+    }
+
+    /** Makes a ground plan from nothing but what stands, and a first schedule for it. */
+    private Plan design(Setting s, Variant v, long seed, long layoutTime, long roughTime, Plan current){
+        Clock clock = new Clock(!repeatable);
+        Draft d = new Draft(s, v, s.price, seed, clock);
+        d.prm.iterations = limitLayouts;
+        d.prm.millis = layoutTime;
+        Plan r = d.finish(d.search.run(d.base, s.p.plannedLines, d.planned()));
+        Economy eco = r.economy(r.start);
+        int[] hint = current == null ? null : eco.translate(current.economy(current.start), current.seq);
+        return scheduled(r, new Scheduler(eco, seed, clock).optimize(hint, Integer.MAX_VALUE, roughTime));
+    }
+
+    /** A plan made anew on the basis of what stands by now. Nothing must get lost, or else no other ground plan could compete with it. */
+    public Plan again(Problem p, Plan current){
+        return keep(new Setting(p), current);
+    }
+
+    /** The ground plan that is being carried out, on the basis of what stands by now. */
+    private Plan keep(Setting s, Plan current){
+        int sides = Math.max(0, Math.min(s.free.size(), current.sides - s.old.size()));
+        Clock clock = new Clock(!repeatable);
+        Draft d = new Draft(s, new Variant(current.variant.capacity, sides), s.price, seed, clock);
+        Plan r = d.finish(d.search.assemble(d.base, s.p.plannedLines, d.planned()));
+        return scheduled(r, adapt(r, current, seed, Double.NEGATIVE_INFINITY, clock));
+    }
+
+    /** Changes a plan in small steps for some time, and keeps those that make it better. */
+    private Plan climb(Setting s, Plan from, long seed, long millis){
+        Clock clock = new Clock(!repeatable);
+        long end = clock.now() + millis * 1000000L;
+        Rng rng = new Rng(seed);
+        Plan best = from;
+        double[] weight = weights(from);
+        while(clock.now() < end){
+            //somewhat different values lead to other ideas
+            double[] price = s.price.clone();
+            for(int i = 0; i < price.length; i++) price[i] *= Math.exp(rng.range(-0.4, 0.4));
+            Draft d = new Draft(s, best.variant, price, rng.nextLong(), clock);
+            Layout l = d.search.assemble(d.base, best.lines, best.drills);
+            Plan q = d.finish(d.search.vary(l, d.base.lines.size(), Arrays.copyOf(weight, l.lines.size())));
+            scheduled(q, adapt(q, best, rng.nextLong(), best.value - Math.abs(best.value) * PROMISING, clock));
+            if(q.value <= best.value) continue;
+            best = q;
+            weight = weights(best);
+        }
+        return best;
+    }
+
+    /**
+     * How promising it is to replace each line of a plan. It rarely works out for lines that others depend on, and most often for
+     * those that the schedule makes little use of.
+     */
+    private static double[] weights(Plan p){
+        Blueprint bp = p.bp;
+        double[] w = new double[bp.lineCount];
+        int[] drills = new int[w.length];
+        Set<Integer> used = new HashSet<>();
+        List<Economy.Step> steps = new ArrayList<>();
+        p.economy(p.start).simulate(p.seq, p.seq.length, steps);
+        for(Economy.Step t : steps) if(t.type == Economy.NEW) used.add(t.object);
+        for(int i = 0; i < bp.drills.size(); i++){
+            int l = bp.drills.get(i).line;
+            if(l != -1 && !bp.drills.get(i).ghost) drills[l] += used.contains(i) || p.start.drillLevel[i] >= 0 ? 1 : -1;
+        }
+        for(int l = 0; l < w.length; l++) w[l] = drills[l] < 0 ? 12 : 4;
+        for(int o : bp.parent) if(o != -1 && w[o] >= 4) w[o] /= 4;
+        return w;
+    }
+
+    /** How much worse than the original a changed plan may be to begin with, so that it is worth improving its schedule. */
+    private static final double PROMISING = 0.01;
+
+    private Scheduler.Result adapt(Plan plan, Plan old, long seed, double floor, Clock clock){
+        Economy eco = plan.economy(plan.start), before = old.economy(old.start);
+        return new Scheduler(eco, seed, clock).adapt(eco.translate(before, old.seq), eco.additions(before), floor, REPAIR);
+    }
+
+    private static Plan scheduled(Plan plan, Scheduler.Result r){
+        plan.seq = r.seq;
+        plan.value = r.value;
+        plan.evaluations = r.evaluations;
+        return plan;
     }
 
     /**
@@ -181,70 +319,92 @@ public final class Planner{
     /** Largest number of competing variants to try, and of attempts to improve each ground plan. */
     public int limitVariants = Integer.MAX_VALUE, limitLayouts = Integer.MAX_VALUE;
 
-    private Plan variant(Problem p, Tech tech, Layout inherited, Catalog.Core next, List<BlueprintBuilder.Side> old, List<BlueprintBuilder.Side> free, double[] price, Variant v, long layoutTime, long roughTime, Economy before, int[] hint){
-        Catalog cat = p.cat;
-        Sites sites = inherited.sites;
-        LayoutSearch.Params prm = new LayoutSearch.Params();
-        prm.price = price;
-        prm.target = targets(p, tech, sites);
-        prm.capacity = v.capacity;
-        prm.beltCost = v.beltCost;
-        Catalog.Generator panel = BlueprintBuilder.panel(cat, tech, p.stock);
-        if(panel != null) prm.powerCost = Prices.worth(panel.cost, price) / panel.power;
-        prm.iterations = limitLayouts;
-        prm.millis = layoutTime;
-        prm.clock = new Clock(!repeatable);
-        prm.seed = v.seed;
-        List<Catalog.Crafter> recipes = new ArrayList<>();
-        for(Catalog.Crafter c : cat.crafters) if(tech.affordable(c, p.stock) && tech.fed(c)) recipes.add(c);
-        List<Catalog.Crafter> beside = new ArrayList<>(recipes);
-        beside.removeIf(c -> !BlueprintBuilder.fitsBeside(cat, c));
-        prm.beside = new Refinery(cat, beside, price, prm.costRate);
-        List<BlueprintBuilder.Side> fresh = free.subList(0, v.sides), sides = new ArrayList<>(old);
-        sides.addAll(fresh);
-        if(!sides.isEmpty()){
-            prm.atCore = new Refinery(cat, recipes, price, prm.costRate);
-            prm.coreShare = 0.6;
-            prm.supply = supply(p);
+    /** A ground plan in the making. */
+    private final class Draft{
+        final Setting s;
+        final Variant v;
+        final Clock clock;
+        final LayoutSearch.Params prm = new LayoutSearch.Params();
+        final List<BlueprintBuilder.Side> sides;
+        final Layout base;
+        final LayoutSearch search;
+        final SupplyPlanner supply;
+
+        /** @param price what the search for a layout takes the items to be worth */
+        Draft(Setting s, Variant v, double[] price, long seed, Clock clock){
+            this.s = s;
+            this.v = v;
+            this.clock = clock;
+            Problem p = s.p;
+            Catalog cat = p.cat;
+            prm.price = price;
+            prm.target = s.target;
+            prm.capacity = v.capacity;
+            Catalog.Generator panel = BlueprintBuilder.panel(cat, s.tech, p.stock);
+            if(panel != null) prm.powerCost = Prices.worth(panel.cost, price) / panel.power;
+            prm.clock = clock;
+            prm.seed = seed;
+            List<Catalog.Crafter> recipes = new ArrayList<>();
+            for(Catalog.Crafter c : cat.crafters) if(s.tech.affordable(c, p.stock) && s.tech.fed(c)) recipes.add(c);
+            List<Catalog.Crafter> beside = new ArrayList<>(recipes);
+            beside.removeIf(c -> !BlueprintBuilder.fitsBeside(cat, c));
+            prm.beside = new Refinery(cat, beside, price, prm.costRate);
+            List<BlueprintBuilder.Side> fresh = s.free.subList(0, v.sides);
+            sides = new ArrayList<>(s.old);
+            sides.addAll(fresh);
+            if(!sides.isEmpty()){
+                prm.atCore = new Refinery(cat, recipes, price, prm.costRate);
+                prm.coreShare = 0.6;
+                prm.supply = supply(p);
+            }
+            prm.need = cat.zero();
+            prm.needWorth = cat.zero();
+            for(Demand d : p.demands){
+                prm.need[d.item] += d.rate;
+                prm.needWorth[d.item] = Math.max(prm.needWorth[d.item], price[d.item] * NEEDED * d.weight);
+            }
+            base = s.inherited.duplicate();
+            BlueprintBuilder.reserve(base, fresh);
+            search = new LayoutSearch(p.grid, cat, base.sites, prm);
+            supply = new SupplyPlanner(p, s.tech, search.tileCosts());
+            prm.direct = supply.onlyDrills();
+            for(BlueprintBuilder.Side q : sides) for(int o = 1; o <= q.depth; o++) for(int a = q.at - q.depth; a <= q.at + q.depth; a++){
+                int[] t = BlueprintBuilder.sideTile(p.grid, q.dir, a, o);
+                supply.avoid(t[0], t[1], 1);
+            }
+            supply.corridors(base);
         }
-        double[] need = cat.zero();
-        prm.need = need;
-        prm.needWorth = cat.zero();
-        for(Demand d : p.demands){
-            need[d.item] += d.rate;
-            prm.needWorth[d.item] = Math.max(prm.needWorth[d.item], price[d.item] * NEEDED * d.weight);
+
+        /** The drills that are planned already: site and belt tile. */
+        List<int[]> planned(){
+            List<int[]> r = new ArrayList<>();
+            for(Placement q : s.p.plannedDrills){
+                int k = base.sites.siteAt(q.x, q.y, q.block.size);
+                if(k != -1) r.add(new int[]{k, s.p.feeds.getOrDefault(s.p.grid.idx(q.x, q.y), -1)});
+            }
+            return r;
         }
-        Layout base = inherited.duplicate();
-        BlueprintBuilder.reserve(base, fresh);
-        LayoutSearch search = new LayoutSearch(p.grid, cat, sites, prm);
-        SupplyPlanner supply = new SupplyPlanner(p, tech, search.tileCosts());
-        prm.direct = supply.onlyDrills();
-        for(BlueprintBuilder.Side s : sides) for(int o = 1; o <= s.depth; o++) for(int a = s.at - s.depth; a <= s.at + s.depth; a++){
-            int[] t = BlueprintBuilder.sideTile(p.grid, s.dir, a, o);
-            supply.avoid(t[0], t[1], 1);
+
+        /** Works out the details of a layout. */
+        Plan finish(Layout l){
+            Plan r = new Plan();
+            r.problem = s.p;
+            r.price = s.price;
+            r.variant = v;
+            r.sides = sides.size();
+            r.lines = new ArrayList<>(l.lines.subList(base.lines.size(), l.lines.size()));
+            r.drills = new ArrayList<>();
+            Set<Integer> old = new HashSet<>();
+            for(int[] d : base.drills) old.add(d[0]);
+            for(int[] d : l.drills) if(!old.contains(d[0])) r.drills.add(new int[]{d[0], d[1] < 0 ? -1 : d[1] % (s.p.grid.w * s.p.grid.h)});
+            supply.sources(l);
+            r.bp = new BlueprintBuilder(s.p.grid, s.p.cat, s.tech, s.p.stock).build(l, sides, true, s.p.standing, supply, s.price);
+            if(s.next != null) r.bp.coreUpgrades.add(s.next);
+            r.bp.variant = v.toString();
+            r.start = start(s.p, r.bp);
+            clock.spend(BUILD);
+            return r;
         }
-        supply.corridors(base);
-        List<Integer> drills = new ArrayList<>();
-        for(Placement q : p.plannedDrills){
-            int s = sites.siteAt(q.x, q.y, q.block.size);
-            if(s != -1) drills.add(s);
-        }
-        Layout l = search.run(base, p.plannedLines, drills);
-        supply.sources(l);
-        Plan plan = new Plan();
-        plan.problem = p;
-        plan.price = price;
-        plan.bp = new BlueprintBuilder(p.grid, cat, tech, p.stock).build(l, sides, true, p.standing, supply, price);
-        if(next != null) plan.bp.coreUpgrades.add(next);
-        plan.bp.variant = v.toString();
-        plan.start = start(p, plan.bp);
-        Economy eco = plan.economy(plan.start);
-        int[] start = before == null ? null : eco.translate(before, hint);
-        Scheduler.Result r = new Scheduler(eco, v.seed, new Clock(!repeatable)).optimize(start, Integer.MAX_VALUE, roughTime);
-        plan.seq = r.seq;
-        plan.value = r.value;
-        plan.evaluations = r.evaluations;
-        return plan;
     }
 
     /** Items per second that the core can spare without any drills: what others bring, and what is there, spread over the time ahead. */
@@ -385,7 +545,7 @@ public final class Planner{
         for(Placement q : p.standing.all()){
             if(!(q.block instanceof Catalog.Drill)) continue;
             int s = sites.siteAt(q.x, q.y, q.block.size);
-            if(s != -1) l.addStanding(s);
+            if(s != -1) l.addStanding(s, p.feeds.getOrDefault(g.idx(q.x, q.y), -1));
         }
         for(Placement q : p.standing.all()){
             if(q.configKind == Placement.ITEM) l.addHands(q.x, q.y, q.configA);
@@ -440,10 +600,7 @@ public final class Planner{
             long sd = seed * 1000 + k;
             futures.add(pool.submit(() -> new Scheduler(plan.economy(from), sd, new Clock(!repeatable)).optimize(hint, Integer.MAX_VALUE, millis)));
         }
-        Plan r = new Plan();
-        r.problem = plan.problem;
-        r.bp = plan.bp;
-        r.price = plan.price;
+        Plan r = plan.rebase(plan.problem, plan.price);
         r.start = from;
         r.value = Double.NEGATIVE_INFINITY;
         r.evaluations = plan.evaluations;

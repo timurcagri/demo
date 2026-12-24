@@ -248,21 +248,22 @@ def bound(d, step, tangents=12, only=None, without=()):
     return value, {d["items"][i]: x[stock[i]] for i in items if x[stock[i]] > 0.5}
 
 
+def within_reach(d, core):
+    """Whether each item that the core costs could be there in the end; if not, nobody can build it in time."""
+    return all(c <= d["stock"][i] + bound(d, d["horizon"] / 20, only=i)[0] for i, c in enumerate(core["cost"]) if c > 0)
+
+
 def main():
     for name in sys.argv[1:]:
         d = json.load(open(name))
-        # a larger core would change what a stock is worth; make sure that it is out of reach
-        for core in d["cores"][:1]:
-            within = False
-            for i, c in enumerate(core["cost"]):
-                if c > d["stock"][i] + bound(d, d["horizon"] / 30, only=i)[0]:
-                    break
-            else:
-                within = True
-            if within:
-                print(f"{name}: a {core['name']} might be possible, so the bound does not hold")
-        value, stock = bound(d, 10)
-        print(f"{name}: no score above {value:.0f} is possible; final stock then: " + ", ".join(f"{round(v)} {k}" for k, v in stock.items()))
+        # a larger core holds more and has a better unit; as long as one is within reach it is given away at the beginning
+        note = ""
+        while d["cores"] and within_reach(d, d["cores"][0]):
+            core = d["cores"].pop(0)
+            d.update((k, core[k]) for k in ("capacity", "hand", "build", "carry"))
+            note = f" (starting with a {core['name']}, which might be within reach)"
+        value, stock = bound(d, d["horizon"] / 60)
+        print(f"{name}: no score above {value:.0f} is possible{note}; final stock then: " + ", ".join(f"{round(v)} {k}" for k, v in stock.items()), flush=True)
 
 
 if __name__ == "__main__":

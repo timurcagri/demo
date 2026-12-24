@@ -1,6 +1,7 @@
 package qm.layout;
 
 import org.junit.jupiter.api.*;
+import qm.model.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 

@@ -94,16 +94,12 @@ public final class LayoutSearch{
     /**
      * @param base static occupancy and lines that have to be kept
      * @param lines lines to start with, may be empty
-     * @param drills sites to start with
+     * @param drills sites to start with, each with the belt tile that the drill serves or -1
      */
-    public Layout run(Layout base, List<Line> lines, List<Integer> drills){
-        standing = new boolean[sites.n];
-        for(int[] d : base.drills) standing[d[0]] = true;
+    public Layout run(Layout base, List<Line> lines, List<int[]> drills){
         Clock clock = prm.clock;
         long begin = clock.now(), total = prm.millis * 1000000L;
-        Layout cur = copy(base, null);
-        for(Line line : lines) if(cur.fits(line) && cur.separate(line)) cur.addLine(line);
-        for(int d : drills) place(cur, d);
+        Layout cur = assemble(base, lines, drills);
         //without any place for a drill there is nothing to look for
         boolean idle = sites.n == 0;
         if(!idle) construct(cur, 0);
@@ -119,7 +115,7 @@ public final class LayoutSearch{
             clock.spend(ITERATION);
             double progress = Math.max(it / (double)prm.iterations, passed / (double)total);
             Layout l = copy(cur, destroy(cur, fixed));
-            construct(l, 0.35);
+            construct(l, NOISE);
             double sc = score(l);
             if(sc > curScore - 0.02 * Math.abs(curScore) * (1 - progress) * (1 - progress) * rng.next()){
                 cur = l;
@@ -133,10 +129,50 @@ public final class LayoutSearch{
                 curScore = bestScore;
             }
         }
-        trim(best);
         return best;
     }
 
+    /**
+     * Puts lines and drills on what stands already, as far as they fit.
+     *
+     * @param drills sites, each with the belt tile that the drill serves or -1
+     */
+    public Layout assemble(Layout base, List<Line> lines, List<int[]> drills){
+        standing = new boolean[sites.n];
+        for(int[] d : base.drills) standing[d[0]] = true;
+        Layout l = copy(base, null);
+        for(Line line : lines) if(l.fits(line) && l.separate(line)) l.addLine(line);
+        for(int[] d : drills) place(l, d[0], d[1]);
+        return l;
+    }
+
+    /**
+     * Makes a small change to a layout: adds something, or tears out a line, sometimes together with its closest neighbours, and
+     * fills the space in another way.
+     *
+     * @param fixed number of lines that have to stay
+     * @param weight how likely each line is to be chosen, relative to the others
+     */
+    public Layout vary(Layout l, int fixed, double[] weight){
+        prm.clock.spend(ITERATION);
+        int m = l.lines.size();
+        boolean[] drop = new boolean[m];
+        if(m > fixed && rng.next() > ADD){
+            double sum = 0;
+            for(int i = fixed; i < m; i++) sum += weight[i];
+            double at = rng.next() * sum;
+            int c = fixed;
+            while(c < m - 1 && (at -= weight[c]) > 0) c++;
+            drop[c] = true;
+            for(int k = 0; k < 3 && rng.next() < 0.35; k++) dropNeighbour(l, fixed, c, drop);
+        }
+        Layout r = copy(l, drop);
+        construct(r, NOISE);
+        return r;
+    }
+
+    /** How much chance there is in rebuilding a part of a layout, and how often a small change only adds something. */
+    private static final double NOISE = 0.35, ADD = 0.1;
     /** Typical nanoseconds per iteration. */
     private static final long ITERATION = 5_000_000;
 
@@ -230,20 +266,7 @@ public final class LayoutSearch{
                 //one line and some of its neighbours
                 int c = fixed + rng.nextInt(m - fixed), k = 1 + rng.nextInt(3);
                 drop[c] = true;
-                int cx = center(l.lines.get(c), true), cy = center(l.lines.get(c), false);
-                for(; k > 0; k--){
-                    int bi = -1;
-                    double bd = 1e9;
-                    for(int i = fixed; i < m; i++){
-                        if(drop[i]) continue;
-                        double d = Math.abs(center(l.lines.get(i), true) - cx) + Math.abs(center(l.lines.get(i), false) - cy) + rng.next() * 12;
-                        if(d < bd){
-                            bd = d;
-                            bi = i;
-                        }
-                    }
-                    if(bi != -1) drop[bi] = true;
-                }
+                for(; k > 0; k--) dropNeighbour(l, fixed, c, drop);
             }else{
                 //everything that touches a window
                 int s = 5 + rng.nextInt(14), wx = rng.nextInt(Math.max(1, g.w - s)), wy = rng.nextInt(Math.max(1, g.h - s));
@@ -265,6 +288,20 @@ public final class LayoutSearch{
             }
         }
         return drop;
+    }
+
+    /** Chooses one of the lines that are close to a certain one. */
+    private void dropNeighbour(Layout l, int fixed, int line, boolean[] drop){
+        int cx = center(l.lines.get(line), true), cy = center(l.lines.get(line), false), best = -1;
+        double least = 1e9;
+        for(int i = fixed; i < drop.length; i++){
+            if(drop[i]) continue;
+            double d = Math.abs(center(l.lines.get(i), true) - cx) + Math.abs(center(l.lines.get(i), false) - cy) + rng.next() * 12;
+            if(d >= least) continue;
+            least = d;
+            best = i;
+        }
+        if(best != -1) drop[best] = true;
     }
 
     private int center(Line l, boolean x){
@@ -292,15 +329,16 @@ public final class LayoutSearch{
         }
         for(int[] d : l.drills){
             if(d[1] >= 0 && mapped[l.lineOf[d[1]]] == 0) continue;
-            place(r, d[0]);
+            place(r, d[0], d[1] < 0 ? -1 : d[1] % (g.w * g.h));
         }
         return r;
     }
 
-    private boolean place(Layout l, int s){
+    /** @param tile the belt that the drill has been serving so far, or -1 */
+    private boolean place(Layout l, int s, int tile){
         if(!l.siteFree(s)) return false;
-        int node = l.attach(s, prm.capacity);
-        if(node == Layout.NONE || node >= 0 && l.spare(node, prm.capacity) < sites.rate[s] * 0.6) return false;
+        int node = l.attach(s, prm.capacity, tile, false);
+        if(node == Layout.NONE || node >= 0 && node % (g.w * g.h) != tile && l.spare(node, prm.capacity) < sites.rate[s] * 0.6) return false;
         l.addDrill(s, node);
         return true;
     }
@@ -545,7 +583,7 @@ public final class LayoutSearch{
 
     private void commit(Layout l, Lane lane){
         l.addLine(lane.line);
-        for(int s : lane.sites) place(l, s);
+        for(int s : lane.sites) place(l, s, -1);
     }
 
     /** Fits additional drills along all lines and exchanges drills for better ones until nothing improves. */
@@ -606,14 +644,14 @@ public final class LayoutSearch{
         }
         double gn = gain(l, s) + sites.rate[s] * extraMax[sites.item[s]];
         if(gn <= 0) return false;
-        int node = l.attach(s, prm.capacity);
+        int node = l.attach(s, prm.capacity, -1, false);
         if(node == Layout.NONE) return false;
         double here = extraAt(l, l.rootOf(node), sites.item[s]);
         if(gain(l, s) + sites.rate[s] * here <= 0) return false;
-        if(conflicts == 0) return place(l, s);
+        if(conflicts == 0) return place(l, s, -1);
         if(pass == 0) return false;
         for(int c = 0; c < conflicts; c++){
-            int o = conflict[c], on = l.attach(o, prm.capacity);
+            int o = conflict[c], on = l.attach(o, prm.capacity, -1, false);
             lost += sites.rate[o] * (prm.price[sites.item[o]] + (on == Layout.NONE ? 0 : extraAt(l, l.rootOf(on), sites.item[o]))) + (standing[o] ? siteCost[o] : -siteCost[o]);
         }
         if(sites.rate[s] * (prm.price[sites.item[s]] + here) - siteCost[s] <= lost + 1e-9) return false;
@@ -627,14 +665,9 @@ public final class LayoutSearch{
                 }
             }
         }
-        if(place(l, s)) return true;
+        if(place(l, s, -1)) return true;
         for(int c = 0; c < conflicts; c++) l.addDrill(conflict[c], nodes[c]);
         return false;
-    }
-
-    /** Cuts off belt tiles upstream of the first drill of each line. */
-    private void trim(Layout l){
-        //flow is zero exactly on tiles that carry nothing; they stay in the line object but are never built because no project needs them
     }
 
     //endregion
