@@ -154,15 +154,42 @@ public final class Catalog{
         return items.length;
     }
 
-    private final Map<Integer, Block> byId = new HashMap<>();
+    private volatile Map<Integer, Block> byId;
+
+    private List<Block> all(){
+        List<Block> out = new ArrayList<>();
+        for(List<? extends Block> l : List.of(drills, belts, crafters, generators, nodes, storages, cores)) out.addAll(l);
+        for(Block b : new Block[]{junction, bridge, router, sorter, invertedSorter, underflow, overflow, unloader, conduit, liquidRouter, pump}) if(b != null) out.add(b);
+        return out;
+    }
 
     /** Catalog entry for an engine block id, or null if the planner has no use for the block. */
     public Block block(int id){
-        if(byId.isEmpty()){
-            for(List<? extends Block> l : List.of(drills, belts, crafters, generators, nodes, storages, cores)) for(Block b : l) byId.put(b.id, b);
-            for(Block b : new Block[]{junction, bridge, router, sorter, invertedSorter, underflow, overflow, unloader, conduit, liquidRouter, pump}) if(b != null) byId.put(b.id, b);
+        Map<Integer, Block> m = byId;
+        if(m == null){
+            m = new HashMap<>();
+            for(Block b : all()) m.put(b.id, b);
+            byId = m;
         }
-        return byId.get(id);
+        return m.get(id);
+    }
+
+    /** Whether another catalog offers the same blocks with the same properties. */
+    public boolean same(Catalog o){
+        return signature().equals(o.signature());
+    }
+
+    private String signature(){
+        StringBuilder sb = new StringBuilder();
+        for(Block b : all()){
+            //which smaller cores exist does not matter, and depends on the one that stands
+            if(b instanceof Core c && c != cores.get(cores.size() - 1)) continue;
+            sb.append(b.id).append(Arrays.toString(b.cost)).append(b.buildSeconds);
+            if(b instanceof Drill d) sb.append(Arrays.toString(d.secondsPerItem));
+            if(b instanceof Generator g) sb.append(g.power);
+            if(b instanceof Core c) sb.append(Arrays.toString(c.unit.mineRate));
+        }
+        return sb.toString();
     }
 
     public int item(String name){

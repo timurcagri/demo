@@ -26,19 +26,22 @@ import java.util.*;
  * give item n       items appear in the core
  * demand spec       see {@link Customers}
  * undemand          all demands are withdrawn
+ * reload            the game is saved and loaded again
  * </pre>
  */
 final class Events{
     private final List<String[]> list = new ArrayList<>();
-    private final Agent agent;
+    private final Agents agents;
+    private Agent agent;
     private final Customers customers;
     private final Random random = new Random(7);
     private final Set<Building> foreign = new HashSet<>();
     private final IntSet seen = new IntSet();
     int outside, harmed;
 
-    Events(String spec, Agent agent, Customers customers){
-        this.agent = agent;
+    Events(String spec, Agents agents, Customers customers){
+        this.agents = agents;
+        agent = agents.get(Team.sharded);
         this.customers = customers;
         for(String s : spec.split(";")){
             if(s.isBlank()) continue;
@@ -84,7 +87,7 @@ final class Events{
                 for(Agent.Task t : agent.queue()){
                     if(n == 0) break;
                     if(t.step.type != Economy.NEW) continue;
-                    List<Placement> missing = t.works.missing(t.works.bp.parts(t.step, agent.state().treeFast));
+                    List<Placement> missing = t.works.missing(t.step);
                     if(missing.isEmpty()) continue;
                     Tile at = t.works.origin(missing.get(0));
                     if(at.build != null) continue;
@@ -114,6 +117,28 @@ final class Events{
             case "undemand" -> {
                 agent.customers.clear();
                 agent.changed();
+            }
+            case "reload" -> {
+                Set<Integer> own = new HashSet<>(), walls = new HashSet<>();
+                for(Building b : agent.buildings()) own.add(b.pos());
+                for(Building b : foreign) walls.add(b.pos());
+                List<Customer> asked = List.copyOf(agent.customers);
+                arc.files.Fi file = arc.files.Fi.tempFile("quartermaster");
+                mindustry.io.SaveIO.write(file);
+                mindustry.io.SaveIO.load(file);
+                long size = file.length();
+                file.delete();
+                Vars.state.set(mindustry.core.GameState.State.playing);
+                agent = agents.get(Team.sharded);
+                customers.rebind(agent);
+                Set<Integer> kept = new HashSet<>();
+                for(Building b : agent.buildings()) kept.add(b.pos());
+                foreign.clear();
+                for(int pos : walls) foreign.add(Vars.world.build(pos));
+                if(!kept.equals(own) || agent.customers.size() != asked.size()) System.out.println("LOST " + own.size() + " buildings and " + asked.size() + " demands became " + kept.size() + " and " + agent.customers.size());
+                //buildings get new ids
+                for(Building b : agent.buildings()) seen.add(b.id);
+                return kept.size() + " buildings, " + agent.customers.size() + " demands, file of " + size / 1024 + " kB";
             }
             default -> throw new IllegalArgumentException(e[1]);
         }

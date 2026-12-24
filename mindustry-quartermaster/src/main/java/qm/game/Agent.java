@@ -19,6 +19,7 @@ import qm.layout.*;
 import qm.model.*;
 import qm.plan.*;
 
+import java.io.*;
 import java.util.*;
 
 /**
@@ -31,8 +32,9 @@ public final class Agent{
     public final Zone zone;
     /** Tiles that the player wants to be supplied; call {@link #changed} after changing the list. */
     public final List<Customer> customers = new ArrayList<>();
-    /** Buildings of the agent: position and block. What someone else has replaced since does not belong to it any more. */
-    private final IntIntMap owned = new IntIntMap();
+    private final Estate estate;
+    /** Belt lines that stood when the game was saved, with world positions; only until there is a plan. */
+    private final List<Line> remembered = new ArrayList<>();
 
     /** Seconds that the planner looks ahead, and the time at which the result counts if the game is going to end. */
     public double horizon = 600, finish = Double.POSITIVE_INFINITY;
@@ -69,7 +71,7 @@ public final class Agent{
     private final IntIntMap avoid = new IntIntMap();
     private int coreSize;
 
-    /** While set, the agent neither plans nor does anything. */
+    /** While set, the agent neither plans nor does anything. The same goes for an empty zone. */
     public boolean paused;
 
     public int completed, adopted, rebuilt, failed;
@@ -103,6 +105,9 @@ public final class Agent{
         Plan poll();
 
         boolean busy();
+
+        /** There will be no more jobs, and nobody waits for the result of the present one. */
+        default void close(){}
     }
 
     public interface Job{
@@ -117,57 +122,45 @@ public final class Agent{
     public Agent(Team team, Zone zone, Brain brain, Strategy strategy){
         this.team = team;
         this.zone = zone;
+        estate = new Estate(team);
         this.brain = brain;
         this.strategy = strategy;
         arc.Events.on(BlockBuildBeginEvent.class, begun);
         arc.Events.on(BlockBuildEndEvent.class, ended);
     }
 
-    /** Has to be called when the agent is not needed any more. */
+    /** Has to be called when the game is over. */
     public void dispose(){
         arc.Events.remove(BlockBuildBeginEvent.class, begun);
         arc.Events.remove(BlockBuildEndEvent.class, ended);
-        if(unit != null && unit.isValid()) Call.unitDespawn(unit);
+        brain.close();
     }
 
     private final Cons<BlockBuildBeginEvent> begun = this::begun;
     private final Cons<BlockBuildEndEvent> ended = this::ended;
 
     private void begun(BlockBuildBeginEvent e){
-        if(e.unit != null && e.unit == unit && !e.breaking) claim(e.tile);
+        if(e.unit != null && e.unit == unit && !e.breaking) estate.claim(e.tile);
     }
 
     private void ended(BlockBuildEndEvent e){
         if(e.unit != null && e.unit == unit){
-            if(!e.breaking) claim(e.tile);
-        }else if(e.breaking && e.team == team && owned.remove(e.tile.pos(), -1) != -1){
+            if(!e.breaking) estate.claim(e.tile);
+        }else if(e.breaking && e.team == team && estate.release(e.tile.pos())){
             //the player does not want the building there
             avoid.put(e.tile.pos(), until(REJECTED));
             changed();
         }
     }
 
-    private void claim(Tile t){
-        Building b = t.build;
-        if(b == null || b instanceof CoreBuild) return;
-        owned.put(b.pos(), b instanceof ConstructBuild c ? c.current.id : b.block.id);
-    }
-
     /** Whether a building has been built by the agent. */
     public boolean owns(Building b){
-        if(b == null || b.team != team) return false;
-        int id = owned.get(b.pos(), -1);
-        return id != -1 && id == (b instanceof ConstructBuild c ? c.current.id : b.block.id);
+        return estate.owns(b);
     }
 
     /** All buildings of the agent. */
     public List<Building> buildings(){
-        List<Building> out = new ArrayList<>();
-        for(IntIntMap.Entry e : owned){
-            Building b = Vars.world.build(e.key);
-            if(b != null && b.pos() == e.key && owns(b)) out.add(b);
-        }
-        return out;
+        return estate.buildings();
     }
 
     /** Seconds for which tiles are avoided after attempts to build there have failed, or after the player removed something. */
@@ -216,6 +209,98 @@ public final class Agent{
         if(unit != null) unit.clearBuilding();
     }
 
+    //region wishes and status
+
+    /** Asks for an item at a tile, or changes how much of it is wanted there. */
+    public Customer demand(int x, int y, Item item, double rate, double weight){
+        Customer found = null;
+        int id = 1;
+        for(Customer c : customers){
+            id = Math.max(id, c.id + 1);
+            if(c.x == x && c.y == y && c.item == item) found = c;
+        }
+        if(found == null) customers.add(found = new Customer(id, x, y, item));
+        found.rate = rate;
+        found.weight = weight;
+        changed();
+        return found;
+    }
+
+    /** Withdraws all demands in a rectangle, for one item or for any if it is null. Returns their number. */
+    public int withdraw(int x1, int y1, int x2, int y2, Item item){
+        int before = customers.size();
+        customers.removeIf(c -> {
+            if(item != null && c.item != item) return false;
+            Building b = c.building(this);
+            int size = b == null ? 1 : b.block.size, o = (size - 1) / 2, x = b == null ? c.x : b.tile.x - o, y = b == null ? c.y : b.tile.y - o;
+            return x <= x2 && y <= y2 && x + size > x1 && y + size > y1;
+        });
+        if(customers.size() != before) changed();
+        return before - customers.size();
+    }
+
+    static final String NO_ZONE = "Mark an area in which the Quartermaster may build.";
+
+    /** What the agent is doing, for the player. */
+    public String status(){
+        if(team.core() == null) return "There is no core.";
+        if(zone.isEmpty()) return NO_ZONE;
+        if(paused) return "Stopped.";
+        if(plan == null || rebuild || brain.busy() && remaining() == 0 && hasty) return "Making a plan...";
+        if(!active.isEmpty()) return (drone.starved ? "Getting items for: " : "Building: ") + name(active.get(0));
+        if(queue.isEmpty()) return "Everything that pays off has been built.";
+        Task next = queue.peekFirst();
+        StringBuilder sb = new StringBuilder("Next: ").append(name(next));
+        double[] stock = stock(team.core());
+        String sep = ", still needs ";
+        for(int i = 0; i < stock.length; i++){
+            double lack = next.step.cost == null ? 0 : next.step.cost[i] + reserve(i) - stock[i];
+            if(lack < 1) continue;
+            sb.append(sep).append((int)Math.ceil(lack)).append(' ').append(name(Vars.content.item(i)));
+            sep = " and ";
+        }
+        return sb.append('.').toString();
+    }
+
+    private String name(Task t){
+        Economy.Step s = t.step;
+        Blueprint bp = t.works.bp;
+        return switch(s.type){
+            case Economy.NEW, Economy.UPGRADE -> name(CatalogReader.block(bp.drills.get(s.object).levels[s.variant])) + " for " + name(Vars.content.item(bp.drills.get(s.object).item));
+            case Economy.FAST_BELT -> name(CatalogReader.block(bp.fast));
+            case Economy.LINE_FACTORY, Economy.CORE_FACTORY -> name(CatalogReader.block(cat.crafters.get(s.variant)));
+            case Economy.CORE_UPGRADE -> name(CatalogReader.block(s.core));
+            default -> "supply of " + name(Vars.content.item(bp.layout.lines.get(bp.links.get(s.object).line).only));
+        };
+    }
+
+    /** Name for players. Servers have no translations, only identifiers. */
+    static String name(mindustry.ctype.UnlockableContent c){
+        return c.localizedName.equals(c.name) ? c.name.replace('-', ' ') : c.localizedName;
+    }
+
+    /** Items per second that the core gains or loses in the long run with what stands now, or null if that is not known yet. */
+    public double[] income(){
+        return plan == null ? null : income;
+    }
+
+    /** Blocks that are going to be built next, as orders for a builder. */
+    public List<BuildPlan> upcoming(int most){
+        List<BuildPlan> out = new ArrayList<>();
+        for(Collection<Task> l : List.of(active, queue)){
+            for(Task t : l){
+                if(t.step.type == Economy.CARRY || t.step.type == Economy.CORE_UPGRADE) continue;
+                for(Placement p : t.works.missing(t.step)){
+                    if(out.size() >= most) return out;
+                    out.add(t.works.order(p));
+                }
+            }
+        }
+        return out;
+    }
+
+    //endregion
+
     /** One line about what is going on, for troubleshooting. */
     public String debug(){
         StringBuilder sb = new StringBuilder("ore tiles:");
@@ -237,19 +322,16 @@ public final class Agent{
         tick++;
         CoreBuild core = team.core();
         if(core == null) return;
+        if(paused || zone.isEmpty()){
+            rest();
+            return;
+        }
         if(unit == null || !unit.isValid() || unit.team != team) spawn(core);
         if(cat == null) cat = CatalogReader.read(team, Vars.state.rules);
         if(oreTile == null) findOre(core);
         if(core.block.size != coreSize){
             if(coreSize != 0) grown(core);
             coreSize = core.block.size;
-        }
-
-        if(paused){
-            if(!unit.plans().isEmpty()) unit.clearBuilding();
-            drone.ore = null;
-            drone.errand = null;
-            return;
         }
 
         Plan next = brain.poll();
@@ -267,11 +349,24 @@ public final class Agent{
         if(tick % 60 == 0) tidy();
     }
 
+    private void rest(){
+        if(unit == null || !unit.isValid()) return;
+        if(!unit.plans().isEmpty()) unit.clearBuilding();
+        drone.ore = null;
+        drone.errand = null;
+    }
+
     private void spawn(CoreBuild core){
         unit = ((CoreBlock)core.block).unitType.spawn(team, core.x, core.y);
+        Fx.spawn.at(core);
+        take();
+    }
+
+    /** Takes control of the unit. */
+    private void take(){
         drone = drone == null ? new Drone() : drone.copy();
         unit.controller(drone);
-        Fx.spawn.at(core);
+        unit.clearBuilding();
         for(Task t : active) t.issued = 0;
     }
 
@@ -292,6 +387,8 @@ public final class Agent{
 
     /** Has the plan improved, for the time when the result is going to be available. */
     private void think(CoreBuild core){
+        Catalog now = CatalogReader.read(team, Vars.state.rules);
+        if(!now.same(cat)) renew(now);
         boolean fresh = plan == null || rebuild;
         //steps of an older ground plan have to be finished first, because the new one takes them for granted
         if(!fresh) for(Task t : active) if(t.works != works) return;
@@ -305,27 +402,28 @@ public final class Agent{
         q.millis = (long)(budget * 1000);
         Problem p = observe(core);
         q.problem = p;
+        p.standing = Works.standing(cat, p.grid, team, t -> owns(t.build));
+        if(plan == null) p.lines = recall(p.grid);
         List<Economy.Step> line = new ArrayList<>();
         if(plan != null){
-            Economy.Start now = works.survey(state);
-            now.stock = stock(core);
-            now.capacity = core.storageCapacity;
+            Economy.Start begin = works.survey(state);
+            begin.stock = stock(core);
+            begin.capacity = core.storageCapacity;
             //what has been paid for unfinished parts is going to be paid again in the simulation
             double[] open = open();
             for(Task t : active){
                 double[] c = Slot.cost(cat, t.works.missing(t.parts));
-                for(int i = 0; i < c.length; i++) now.stock[i] += c[i];
+                for(int i = 0; i < c.length; i++) begin.stock[i] += c[i];
             }
-            for(int i = 0; i < open.length; i++) now.stock[i] -= open[i];
+            for(int i = 0; i < open.length; i++) begin.stock[i] -= open[i];
             if(!fresh){
                 for(Task t : active) line.add(t.step);
                 for(Task t : queue) line.add(t.step);
             }
-            Economy.Ahead ahead = plan.economy(now).ahead(line, active.size(), budget * 1.1);
+            Economy.Ahead ahead = plan.economy(begin).ahead(line, active.size(), budget * 1.1);
             quota = fresh ? 0 : ahead.count - active.size();
             p.stock = ahead.state.stock;
             for(int k = 0; k < p.stock.length; k++) p.stock[k] = Math.max(p.stock[k], -50);
-            p.standing = Works.standing(cat, p.grid, team, t -> owns(t.build));
             int dx = plan.bp.g.offX - p.grid.offX, dy = plan.bp.g.offY - p.grid.offY;
             for(int k = 0; k < ahead.count; k++) for(Placement o : plan.bp.parts(line.get(k), ahead.state.treeFast)) p.standing.replace(o.shift(dx, dy));
             p.lines = plan.bp.lines(ahead.state, p.grid, true);
@@ -352,6 +450,20 @@ public final class Agent{
         rebuild = false;
         q.round = thoughts++;
         brain.submit(() -> strategy.plan(q));
+    }
+
+    /** There are new blocks, or their costs have changed. Everything is planned anew then, starting from what stands. */
+    private void renew(Catalog now){
+        if(log != null) log.accept("other blocks are available now");
+        List<Line> lines = lines();
+        remembered.clear();
+        remembered.addAll(lines);
+        plan = null;
+        works = null;
+        economy = null;
+        state = null;
+        cat = now;
+        changed();
     }
 
     /** Copies the current situation. */
@@ -407,6 +519,7 @@ public final class Agent{
             }
         }
         plan = p;
+        remembered.clear();
         economy = p.economy(p.start);
         state = works.survey(p.start);
         boolean first = true;
@@ -506,7 +619,7 @@ public final class Agent{
                 measure();
                 continue;
             }
-            List<Placement> parts = t.works.missing(t.works.bp.parts(t.step, state.treeFast));
+            List<Placement> parts = t.works.missing(t.step);
             double[] cost = t.step.type == Economy.CORE_UPGRADE ? t.step.core.cost : Slot.cost(cat, parts);
             boolean ok = true;
             for(int i = 0; i < cost.length; i++) if(cost[i] > 0 && stock[i] - open[i] - reserve(i) < cost[i]) ok = false;
@@ -745,6 +858,137 @@ public final class Agent{
             }
         }
         changed();
+    }
+
+    //endregion
+    //region saving
+
+    private static final int VERSION = 1;
+
+    /** Writes the wishes of the player, what belongs to the agent, and the course of its belts. Everything else is planned anew. */
+    void write(DataOutput out) throws IOException{
+        out.writeByte(VERSION);
+        out.writeBoolean(paused);
+        out.writeInt(unit == null || !unit.isValid() ? -1 : unit.id);
+        zone.write(out);
+        out.writeShort(customers.size());
+        for(Customer c : customers) c.write(out);
+        write(out, fixedPrices);
+        write(out, reserve);
+        estate.write(out);
+
+        IntSeq tiles = new IntSeq();
+        for(IntIntMap.Entry e : avoid) if(e.value > tick) tiles.add(e.key, (int)(e.value - tick));
+        out.writeInt(tiles.size / 2);
+        for(int i = 0; i < tiles.size; i++) out.writeInt(tiles.get(i));
+
+        List<Line> lines = lines();
+        out.writeShort(lines.size());
+        for(Line l : lines){
+            out.writeUTF(l.only == -1 ? "" : Vars.content.item(l.only).name);
+            out.writeInt(l.demand);
+            out.writeInt(l.join);
+            out.writeShort(l.length());
+            for(int i = 0; i < l.length(); i++){
+                out.writeInt(l.tiles[i]);
+                out.writeByte(l.dirs[i]);
+                out.writeByte(l.roles[i]);
+            }
+        }
+    }
+
+    void read(DataInput in) throws IOException{
+        if(in.readByte() != VERSION) throw new IOException("Saved by a newer version of Quartermaster");
+        paused = in.readBoolean();
+        Unit old = Groups.unit.getByID(in.readInt());
+        zone.read(in);
+        customers.clear();
+        for(int n = in.readShort(); n > 0; n--){
+            Customer c = Customer.read(in);
+            if(c != null) customers.add(c);
+        }
+        fixedPrices = read(in, Double.NaN);
+        reserve = read(in, 0);
+        estate.read(in);
+
+        avoid.clear();
+        for(int n = in.readInt(); n > 0; n--){
+            int pos = in.readInt();
+            avoid.put(pos, (int)(tick + in.readInt()));
+        }
+
+        remembered.clear();
+        for(int n = in.readShort(); n > 0; n--){
+            String only = in.readUTF();
+            int demand = in.readInt(), join = in.readInt(), length = in.readShort();
+            int[] tiles = new int[length];
+            byte[] dirs = new byte[length], roles = new byte[length];
+            for(int i = 0; i < length; i++){
+                tiles[i] = in.readInt();
+                dirs[i] = in.readByte();
+                roles[i] = in.readByte();
+            }
+            Line l = new Line(tiles, dirs, roles, join);
+            Item item = only.isEmpty() ? null : Vars.content.item(only);
+            if(item == null && !only.isEmpty()) continue;
+            if(item != null) l.only = item.id;
+            l.demand = demand;
+            remembered.add(l);
+        }
+
+        if(old != null && old.team == team && old.isValid()){
+            //the unit is still there, but the game has given it a mind of its own
+            unit = old;
+            take();
+        }
+    }
+
+    private static void write(DataOutput out, double[] perItem) throws IOException{
+        out.writeBoolean(perItem != null);
+        if(perItem == null) return;
+        out.writeShort(perItem.length);
+        for(int i = 0; i < perItem.length; i++){
+            out.writeUTF(Vars.content.item(i).name);
+            out.writeDouble(perItem[i]);
+        }
+    }
+
+    private static double[] read(DataInput in, double fallback) throws IOException{
+        if(!in.readBoolean()) return null;
+        double[] out = new double[Vars.content.items().size];
+        Arrays.fill(out, fallback);
+        for(int n = in.readShort(); n > 0; n--){
+            Item item = Vars.content.item(in.readUTF());
+            double v = in.readDouble();
+            if(item != null) out[item.id] = v;
+        }
+        return out;
+    }
+
+    /** Belt lines that stand, with world positions. */
+    private List<Line> lines(){
+        if(plan == null) return new ArrayList<>(remembered);
+        List<Line> out = new ArrayList<>();
+        Grid g = plan.bp.g;
+        for(Line l : plan.bp.lines(works.survey(state), g, true)) out.add(l.copy(t -> Point2.pack(t % g.w + g.offX, t / g.w + g.offY)));
+        return out;
+    }
+
+    /** Belts that stood when the game was saved, as far as they still do. */
+    private List<Line> recall(Grid g){
+        List<Line> out = new ArrayList<>();
+        for(Line l : remembered){
+            int from = 0;
+            for(int i = 0; i < l.length(); i++){
+                int x = Point2.x(l.tiles[i]), y = Point2.y(l.tiles[i]);
+                Building b = Vars.world.build(x, y);
+                //belts to demands are remembered as a whole, with the parts that have not been built yet
+                if(!g.in(x - g.offX, y - g.offY) || !owns(b) && (l.demand == -1 || b != null)) from = i + 1;
+            }
+            Line rest = from == 0 ? l : l.demand != -1 ? null : l.from(from);
+            if(rest != null) out.add(rest.copy(t -> g.idx(Point2.x(t) - g.offX, Point2.y(t) - g.offY)));
+        }
+        return out;
     }
 
     //endregion

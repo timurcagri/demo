@@ -4,6 +4,8 @@ import arc.math.geom.*;
 import arc.struct.*;
 import mindustry.*;
 
+import java.io.*;
+
 /** Set of world tiles on which the player allows the agent to build. */
 public final class Zone{
     private int w, h;
@@ -81,6 +83,18 @@ public final class Zone{
             int y = runs.get(i + 1);
             for(int k = 0; k < runs.get(i + 2); k++) set(runs.get(i) + k, y, true);
         }
+    }
+
+    void write(DataOutput out) throws IOException{
+        IntSeq runs = runs();
+        out.writeInt(runs.size);
+        for(int i = 0; i < runs.size; i++) out.writeShort(runs.get(i));
+    }
+
+    void read(DataInput in) throws IOException{
+        IntSeq runs = new IntSeq();
+        for(int n = in.readInt(); n > 0; n--) runs.add(in.readShort());
+        load(runs);
     }
 
     public static Zone ofWorld(){

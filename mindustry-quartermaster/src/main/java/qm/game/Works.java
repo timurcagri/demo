@@ -17,6 +17,8 @@ import java.util.*;
 /** Connects a blueprint with the world: what of it stands, and which orders would build the rest. Game thread only. */
 public final class Works implements Blueprint.Ground{
     public final Blueprint bp;
+    /** Which trees have fast belts, as of the last survey. */
+    private boolean[] fast;
     private final Team team;
     private final Grid g;
     private final Catalog cat;
@@ -99,7 +101,14 @@ public final class Works implements Blueprint.Ground{
 
     /** Reads the state of the blueprint from the world. */
     public Economy.Start survey(Economy.Start like){
-        return bp.survey(this, like);
+        Economy.Start s = bp.survey(this, like);
+        fast = s.treeFast;
+        return s;
+    }
+
+    /** What a step still has to build. The step may belong to a ground plan that has been replaced in the meantime. */
+    public List<Placement> missing(Economy.Step s){
+        return missing(bp.parts(s, fast));
     }
 
     /** All buildings of the agent within the grid. */

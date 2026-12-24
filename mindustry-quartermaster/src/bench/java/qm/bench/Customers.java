@@ -29,7 +29,7 @@ final class Customers{
 
     private final List<One> list = new ArrayList<>();
 
-    private final Agent agent;
+    private Agent agent;
 
     Customers(String spec, CoreBuild core, Agent agent){
         this.agent = agent;
@@ -52,6 +52,15 @@ final class Customers{
             if(o.rate == 0) o.rate = Customer.appetite(o.tile.build, o.item);
             agent.customers.add(o.customer);
             list.add(o);
+        }
+    }
+
+    /** Continues after the game has been loaded again. */
+    void rebind(Agent agent){
+        this.agent = agent;
+        for(One o : list){
+            o.tile = Vars.world.tile(o.tile.x, o.tile.y);
+            for(Customer c : agent.customers) if(c.id == o.customer.id) o.customer = c;
         }
     }
 

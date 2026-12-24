@@ -1,6 +1,7 @@
 package qm.layout;
 
 import java.util.*;
+import java.util.function.*;
 
 /**
  * One belt line: a chain of tiles from its first tile to a sink. The sink is the core, a demand tile or a tile of another line.
@@ -50,7 +51,12 @@ public final class Line{
 
     /** Copy with its own limits. */
     public Line copy(){
-        Line l = new Line(tiles, dirs, roles, join);
+        return copy(t -> t);
+    }
+
+    /** Copy for another numbering of the tiles. */
+    public Line copy(IntUnaryOperator to){
+        Line l = new Line(Arrays.stream(tiles).map(to).toArray(), dirs, roles, join < 0 ? join : to.applyAsInt(join));
         l.only = only;
         l.demand = demand;
         l.limit = limit;

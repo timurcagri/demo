@@ -1,0 +1,92 @@
+plugins{
+    id 'java'
+}
+
+version = '1.0'
+
+//release of the game that the mod is built against and tested with; 'gradle jar -PgameJar=<file>' uses another one
+def release = 'v160.9'
+
+java{
+    toolchain{
+        languageVersion = JavaLanguageVersion.of(Math.max(17, JavaVersion.current().majorVersion as int))
+    }
+}
+
+sourceSets{
+    //runs the original game without a window: experiments, benchmarks, and what the tests need for that
+    bench{
+        compileClasspath += main.output
+        runtimeClasspath += main.output
+    }
+    test{
+        compileClasspath += bench.output
+        runtimeClasspath += bench.output
+    }
+}
+
+configurations{
+    game
+    compileOnly.extendsFrom game
+    benchImplementation.extendsFrom game
+    testImplementation.extendsFrom game
+}
+
+repositories{
+    mavenCentral()
+    exclusiveContent{
+        forRepository{
+            ivy{
+                url = 'https://github.com/Anuken/Mindustry/releases/download'
+                patternLayout{
+                    artifact '[revision]/[module].[ext]'
+                }
+                metadataSources{
+                    artifact()
+                }
+            }
+        }
+        filter{
+            includeGroup 'mindustry'
+        }
+    }
+}
+
+dependencies{
+    //the server contains everything that the client has, apart from what belongs to a platform
+    game project.hasProperty('gameJar') ? files(project.property('gameJar')) : "mindustry:server-release:$release@jar"
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.13.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.13.4'
+}
+
+tasks.withType(JavaCompile).configureEach{
+    options.release = 17
+    options.encoding = 'UTF-8'
+}
+
+jar{
+    archiveFileName = 'Quartermaster.jar'
+    from('mod.hjson', 'icon.png')
+}
+
+test{
+    useJUnitPlatform()
+    //the engine keeps its state in static fields, so every class that runs it needs a process of its own
+    forkEvery = 1
+    maxParallelForks = Math.max(1, Runtime.runtime.availableProcessors().intdiv(2))
+    maxHeapSize = '3g'
+    testLogging{
+        events 'failed', 'skipped'
+        exceptionFormat = 'full'
+    }
+}
+
+//gradle play --args='serpulo/frozenForest 25 600' -Dqm.log=true
+tasks.register('play', JavaExec){
+    group = 'application'
+    description = 'Lets the Quartermaster play on a map without a window, see qm.bench.Play.'
+    classpath = sourceSets.bench.runtimeClasspath
+    mainClass = 'qm.bench.Play'
+    args = ['serpulo/frozenForest', '25', '600']
+    systemProperties System.properties.findAll{ it.key.toString().startsWith('qm.') }
+}

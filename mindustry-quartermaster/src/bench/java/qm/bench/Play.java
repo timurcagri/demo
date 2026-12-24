@@ -51,6 +51,11 @@ public final class Play{
         public boolean busy(){
             return plan != null;
         }
+
+        @Override
+        public void close(){
+            plan = null;
+        }
     }
 
     public static void main(String[] args){
@@ -72,15 +77,22 @@ public final class Play{
             planner.repeatable = Boolean.parseBoolean(System.getProperty("qm.repeatable", "true"));
             ChargedBrain brain = new ChargedBrain();
             brain.slowdown = slowdown;
-            Agent agent = new Agent(Team.sharded, Inspect.around(core, radius), brain, q -> {
-                if(planner.repeatable) brain.nominal = q.millis / 1000.0;
-                q.millis = (long)(q.millis * slowdown);
-                return planner.answer(q);
+            int[] now = {0};
+            Agents agents = new Agents(team -> {
+                Agent a = new Agent(team, Zone.ofWorld(), brain, q -> {
+                    if(planner.repeatable) brain.nominal = q.millis / 1000.0;
+                    q.millis = (long)(q.millis * slowdown);
+                    return planner.answer(q);
+                });
+                a.horizon = Double.parseDouble(System.getProperty("qm.horizon", "600"));
+                a.firstBudget = Double.parseDouble(System.getProperty("qm.first", open ? "3" : "1"));
+                a.pause = open ? 1e9 : Double.parseDouble(System.getProperty("qm.pause", "12"));
+                a.finish = Double.parseDouble(System.getProperty("qm.finish", "Infinity")) - now[0] / 60.0;
+                if(Boolean.getBoolean("qm.log")) a.log = s -> System.out.printf("%7.1fs %s%n", now[0] / 60.0, s);
+                return a;
             });
-            agent.horizon = Double.parseDouble(System.getProperty("qm.horizon", "600"));
-            agent.firstBudget = Double.parseDouble(System.getProperty("qm.first", open ? "3" : "1"));
-            agent.pause = open ? 1e9 : Double.parseDouble(System.getProperty("qm.pause", "12"));
-            agent.finish = Double.parseDouble(System.getProperty("qm.finish", "Infinity"));
+            Agent agent = agents.get(Team.sharded);
+            agent.zone.rect(core.tile.x - radius, core.tile.y - radius, core.tile.x + radius, core.tile.y + radius, true);
             Catalog cat = CatalogReader.read(Team.sharded, Vars.state.rules);
             String prices = System.getProperty("qm.price", "");
             if(!prices.isEmpty()){
@@ -89,11 +101,9 @@ public final class Play{
                 for(String s : prices.split(";")) agent.fixedPrices[Vars.content.item(s.split(":")[0]).id] = Double.parseDouble(s.split(":")[1]);
             }
             int every = Integer.getInteger("qm.every", 60);
-            int[] now = {0};
             int size = core.block.size;
-            if(Boolean.getBoolean("qm.log")) agent.log = s -> System.out.printf("%7.1fs %s%n", now[0] / 60.0, s);
             Customers customers = new Customers(System.getProperty("qm.demand", ""), core, agent);
-            Events events = new Events(System.getProperty("qm.events", ""), agent, customers);
+            Events events = new Events(System.getProperty("qm.events", ""), agents, customers);
             Plan first = null;
             int from = 0;
             //the planner's objective, measured on what really happens
@@ -104,6 +114,7 @@ public final class Play{
                 Headless.tick();
                 customers.update(t);
                 events.update(t);
+                agent = agents.get(Team.sharded);
                 if(agent.log != null) customers.inspect(t);
                 if(first == null && agent.plan() != null){
                     from = t;
@@ -124,7 +135,7 @@ public final class Play{
                         System.out.printf("SCORE %.0f (time average %.0f, final %.0f)%s%n", average + left * end, average, left, customers.isEmpty() ? "" : String.format(" + deliveries %.0f = %.0f", all, average + left * end + all));
                     }
                 }
-                if(t % (60 * every) == 0 && first != null){
+                if(t % (60 * every) == 0 && first != null && agent.plan() != null){
                     if(Boolean.getBoolean("qm.debug")) System.out.println("      " + agent.debug());
                     String more;
                     if(open) more = "predicted " + Inspect.vec(cat, PlanDemo.round(first.economy(first.start).stockAt(first.seq, (t - from) / 60.0)));

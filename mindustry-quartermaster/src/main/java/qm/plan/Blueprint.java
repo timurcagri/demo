@@ -124,7 +124,7 @@ public final class Blueprint{
         if(is == null) return want.block.size == 1 && ground.core(want.x, want.y);
         if(want.block instanceof Catalog.Belt b){
             //gates and routers take the place of belts
-            if(is.block == cat.underflow || is.block == cat.router) return true;
+            if(is.block == cat.underflow || is.block == cat.router) return !intrudes(want.x, want.y, want.rotation);
             if(is.block == cat.junction) return g.in(want.x, want.y) && straight[g.idx(want.x, want.y)];
             return is.block instanceof Catalog.Belt c && c.nominal >= b.nominal - 1e-6 && is.rotation == want.rotation;
         }
@@ -265,9 +265,9 @@ public final class Blueprint{
     }
 
     /** Directions of the planned belts on each tile, one bit each. */
-    private byte[] directions;
-    /** Tiles through which items get onto dedicated belts, and tiles where such a belt would push items to. */
-    private boolean[] dedicated, front, landing;
+    private volatile byte[] directions;
+    /** Tiles through which items get onto dedicated belts, tiles where such a belt would push items to, ends of bridges, planned gates. */
+    private boolean[] dedicated, front, landing, gates;
 
     private void index(){
         if(directions != null) return;
@@ -275,6 +275,9 @@ public final class Blueprint{
         dedicated = new boolean[all.length];
         front = new boolean[all.length];
         landing = new boolean[all.length];
+        gates = new boolean[all.length];
+        for(Slot s : lineSlots) for(List<Placement> parts : s.parts) if(parts != null) gates(parts);
+        for(SupplyPlanner.Link k : links) gates(k.parts);
         for(Line line : layout.lines){
             for(int k = 0; k < line.length(); k++){
                 int t = line.tiles[k];
@@ -288,6 +291,25 @@ public final class Blueprint{
         }
         for(SupplyPlanner.Link k : links) for(Placement p : k.parts) if(p.block == cat.sorter || p.block == cat.router) dedicated[g.idx(p.x, p.y)] = true;
         directions = all;
+    }
+
+    private void gates(List<Placement> parts){
+        for(Placement p : parts) if(p.block == cat.underflow || p.block == cat.router) gates[g.idx(p.x, p.y)] = true;
+    }
+
+    /**
+     * Whether a gate or router on a belt tile is left over from an earlier plan and hands items to something beside the belt that must
+     * not get them. The rotation is that of the belt.
+     */
+    private boolean intrudes(int x, int y, int rotation){
+        index();
+        if(!g.in(x, y) || gates[g.idx(x, y)]) return false;
+        if(layout.isPure(x, y)) return true;
+        for(int s = 1; s < 4; s += 2){
+            int nx = x + Dir.DX[rotation + s & 3], ny = y + Dir.DY[rotation + s & 3];
+            if(g.in(nx, ny) && (dedicated[g.idx(nx, ny)] || front[g.idx(nx, ny)] || g.accepts[g.idx(nx, ny)])) return true;
+        }
+        return false;
     }
 
     /**

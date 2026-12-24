@@ -13,6 +13,8 @@ import mindustry.world.blocks.units.*;
 import mindustry.world.consumers.*;
 import qm.plan.*;
 
+import java.io.*;
+
 /** A tile that the player wants to be supplied with an item, and how well that works. */
 public final class Customer{
     /** Items per second for consumers that do not tell what they need. */
@@ -45,6 +47,33 @@ public final class Customer{
         this.x = x;
         this.y = y;
         this.item = item;
+    }
+
+    void write(DataOutput out) throws IOException{
+        out.writeInt(id);
+        out.writeShort(x);
+        out.writeShort(y);
+        out.writeUTF(item.name);
+        out.writeDouble(rate);
+        out.writeDouble(weight);
+        out.writeInt(carried);
+    }
+
+    /** Returns null if the item does not exist any more. */
+    static Customer read(DataInput in) throws IOException{
+        int id = in.readInt(), x = in.readShort(), y = in.readShort();
+        Item item = Vars.content.item(in.readUTF());
+        Customer c = new Customer(id, x, y, item);
+        c.rate = in.readDouble();
+        c.weight = in.readDouble();
+        c.carried = in.readInt();
+        return item == null ? null : c;
+    }
+
+    /** Share of the demand that is covered, by belt or by hand, as far as is known. */
+    public double share(){
+        double all = rate > 0 ? rate : hand > 0 ? hand / Math.max(1e-6, 1 - belt) : 0;
+        return Math.min(1, belt + (all <= 0 ? 0 : hand / all));
     }
 
     /** Consumer on the tile, or null if the tile is empty or only holds a belt of the agent. */
@@ -158,7 +187,7 @@ public final class Customer{
     /** What the player should know. */
     public String status(Agent agent){
         Building b = building(agent);
-        if(b != null && !takes(b, item)) return b.block.localizedName + " does not take " + item.localizedName;
+        if(b != null && !takes(b, item)) return Agent.name(b.block) + " does not take " + Agent.name(item);
         if(belt > 0.99) return "supplied by belt";
         String s = belt > 0 ? Math.round(belt * 100) + "% by belt" : null;
         if(hand > 0) return s == null ? "supplied by hand" : s + ", the rest by hand";

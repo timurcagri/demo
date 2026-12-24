@@ -1,0 +1,14 @@
+name: "quartermaster"
+displayName: "Quartermaster"
+description: '''
+Runs the economy of your team. Mark the area in which it may build, and the places that need an item: the Quartermaster mines, builds drills, belts and factories, reinvests what it earns where that pays off most, and keeps your turrets, factories and storages supplied.
+
+Press the button at the left edge of the screen, or type /qm help in the chat.
+'''
+subtitle: "Plans and builds the economy in an area that you mark."
+version: "1.0"
+minGameVersion: "160"
+java: true
+main: "qm.Quartermaster"
+# adds no content, so servers and clients that do not have the mod can take part
+hidden: true
