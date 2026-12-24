@@ -24,6 +24,8 @@ final class Audit{
     private final Map<Integer, Set<Integer>> seen = new HashMap<>(), got = new HashMap<>();
     private final Map<Integer, List<Integer>> incoming = new HashMap<>();
     private final Set<Integer> stuck = new HashSet<>(), handsOn = new HashSet<>();
+    /** Lower left corners of drills that cannot get rid of what they dig up. */
+    private final Set<Integer> idle = new HashSet<>();
     /** Items by lane of a junction: tile * 4 + direction. */
     private final Map<Integer, Set<Integer>> lanes = new HashMap<>();
     private final ArrayDeque<int[]> queue = new ArrayDeque<>();
@@ -78,6 +80,20 @@ final class Audit{
                 for(int i : junction ? lanes.getOrDefault(t * 4 + line.dirs[k], Set.of()) : seen.getOrDefault(t, Set.of())) if(line.only != -1 && i != line.only) error(t, "belt for " + cat.items[line.only].name + " gets " + cat.items[i].name);
                 if(stuck.contains(junction ? -1 - (t * 4 + line.dirs[k]) : t)) error(t, "items cannot leave " + cover[t] + " on line " + l + " " + k + "/" + line.length() + (line.only == -1 ? "" : " for " + cat.items[line.only].name));
             }
+        }
+        for(int l = 0; l < bp.lineCount; l++) for(int k = state.lineBuilt[l]; k < bp.layout.lines.get(l).length(); k++){
+            int t = bp.layout.lines.get(l).tiles[k];
+            if(cover[t] == null || cover[t].block != cat.bridge || cover[t].configKind == Placement.LINK || !incoming.containsKey(t)) continue;
+            int x = t % g.w, y = t / g.w, belts = 0;
+            for(int s = 0; s < 4; s++){
+                int nx = x + Dir.DX[s], ny = y + Dir.DY[s];
+                if(!incoming.get(t).contains(s) && g.in(nx, ny) && cover[g.idx(nx, ny)] != null && cover[g.idx(nx, ny)].block instanceof Catalog.Belt b && accepts(nx, ny, s, 0, false)) belts++;
+            }
+            if(belts > 1) error(t, "a bridge ends beside " + belts + " belts");
+        }
+        for(int i = 0; i < bp.drills.size(); i++){
+            Blueprint.Drill d = bp.drills.get(i);
+            if(state.drillLevel[i] >= 0 && idle.contains(g.idx(d.x, d.y))) error(g.idx(d.x, d.y), "nothing takes " + cat.items[d.item].name + " from a drill on line " + d.line + " " + d.pos);
         }
         //the last belt to an empty demand tile is where the items are wanted
         for(SupplyPlanner.Outlet o : bp.outlets){
@@ -154,6 +170,7 @@ final class Audit{
                     enter(x, y, d, item, false);
                 }
             }
+            if(!any && q.block instanceof Catalog.Drill) idle.add(g.idx(q.x, q.y));
             if(!any && q.block instanceof Catalog.Crafter) error(g.idx(q.x, q.y), "nothing takes " + cat.items[item].name + " from " + q);
         }
     }
@@ -295,8 +312,8 @@ final class Audit{
                 }else if(q.block instanceof Catalog.Drill d) s = "D" + (ore(d, q.x, q.y) == -1 ? "?" : cat.items[ore(d, q.x, q.y)].name.charAt(0));
                 else if(q.block == cat.bridge) s = q.configKind == Placement.LINK ? "B" + ">^<v".charAt(direction(q.configA, q.configB)) : "Be";
                 else{
-                    String n = q.block.name;
-                    s = Character.toUpperCase(n.charAt(0)) + n.substring(1, 2);
+                    String[] n = q.block.name.split("-");
+                    s = Character.toUpperCase(n[0].charAt(0)) + (n.length > 1 ? n[1].substring(0, 1) : n[0].substring(1, 2));
                 }
                 sb.append(s).append(' ');
             }

@@ -3,6 +3,7 @@ package qm.bench;
 import mindustry.game.*;
 import mindustry.world.blocks.storage.CoreBlock.*;
 import qm.game.*;
+import qm.model.*;
 import qm.plan.*;
 
 import java.util.*;
@@ -20,11 +21,11 @@ public final class SchedBench{
             ExecutorService one = Executors.newFixedThreadPool(1);
             Planner planner = new Planner(one, 1);
             planner.limitVariants = 1;
-            planner.layoutIterations = 400;
+            planner.repeatable = true;
             planner.seed = Integer.getInteger("qm.seed", 1);
             Play.ChargedBrain brain = new Play.ChargedBrain();
             Plan[] out = {null};
-            Agent agent = new Agent(Team.sharded, Inspect.around(core, radius), brain, q -> out[0] = planner.plan(q.problem, 500));
+            Agent agent = new Agent(Team.sharded, Inspect.around(core, radius), brain, q -> out[0] = planner.plan(q.problem, 3000));
             agent.horizon = horizon;
             agent.update();
             Plan p = out[0];
@@ -36,7 +37,7 @@ public final class SchedBench{
                 double sum = 0, best = 0, evals = 0;
                 int runs = 5;
                 for(int k = 0; k < runs; k++){
-                    Scheduler.Result r = new Scheduler(p.economy(p.start), 100 + k).optimize(null, Integer.MAX_VALUE, System.currentTimeMillis() + ms);
+                    Scheduler.Result r = new Scheduler(p.economy(p.start), 100 + k, new Clock(true)).optimize(null, Integer.MAX_VALUE, ms);
                     sum += r.value;
                     best = Math.max(best, r.value);
                     if(champion == null || r.value > champion.value) champion = r;

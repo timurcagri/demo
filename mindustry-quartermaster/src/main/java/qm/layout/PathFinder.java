@@ -97,7 +97,7 @@ public final class PathFinder{
                 for(int d = 0; d < 4; d++){
                     if(d == Dir.opposite(l.dir[node])) continue;
                     int ux = x - Dir.DX[d], uy = y - Dir.DY[d];
-                    if(!l.isFree(ux, uy)) continue;
+                    if(!l.isOpen(ux, uy)) continue;
                     int u = g.idx(ux, uy);
                     push(u * 4 + d, sinks.joinCost + tileCost[u], END_JOIN, STEP, (float)sp, t);
                 }
@@ -110,7 +110,7 @@ public final class PathFinder{
                 for(int d = 0; d < 4; d++){
                     if(d == Dir.opposite(l.dir[node])) continue;
                     int ux = t % g.w - Dir.DX[d], uy = t / g.w - Dir.DY[d];
-                    if(l.isFree(ux, uy)) push(g.idx(ux, uy) * 4 + d, sinks.joinCost + tileCost[g.idx(ux, uy)], END_JOIN, STEP, (float)sinks.capacity, t);
+                    if(l.isOpen(ux, uy)) push(g.idx(ux, uy) * 4 + d, sinks.joinCost + tileCost[g.idx(ux, uy)], END_JOIN, STEP, (float)sinks.capacity, t);
                 }
             }
         }
@@ -149,13 +149,13 @@ public final class PathFinder{
     }
 
     private void sink(Layout l, int x, int y, int d, Sinks sinks, int[] tileCost){
-        if(!l.isFree(x, y)) return;
+        if(!l.isOpen(x, y)) return;
         int t = g.idx(x, y);
         push(t * 4 + d, sinks.entryCost + tileCost[t], END_CORE, STEP, (float)sinks.capacity, -1);
     }
 
     private void demand(Layout l, int x, int y, int d, Sinks sinks, int[] tileCost){
-        if(!l.isFree(x, y) || (sinks.demandEntry >> d & 1) == 0) return;
+        if(!l.isOpen(x, y) || (sinks.demandEntry >> d & 1) == 0) return;
         int t = g.idx(x, y);
         push(t * 4 + d, sinks.endCost == null ? tileCost[t] : sinks.endCost[t], END_DEMAND, STEP, (float)sinks.capacity, -1);
     }
@@ -169,7 +169,7 @@ public final class PathFinder{
             int ux = vx - Dir.DX[d], uy = vy - Dir.DY[d];
             if(!g.in(ux, uy)) continue;
             int u = g.idx(ux, uy);
-            if(l.occ[u] == Layout.FREE){
+            if(l.isOpen(ux, uy)){
                 push(u * 4 + d, c + tileCost[u] + turn, state, STEP, spare[state], joinTile[state]);
                 continue;
             }
@@ -180,16 +180,16 @@ public final class PathFinder{
                     jx -= Dir.DX[d];
                     jy -= Dir.DY[d];
                 }
-                if(crossed > 0 && l.isFree(jx, jy)){
+                if(crossed > 0 && l.isOpen(jx, jy)){
                     int j = g.idx(jx, jy);
                     push(j * 4 + d, c + tileCost[j] + turn + crossed * JUNCTION, state, crossed, spare[state], joinTile[state]);
                 }
             }
             //the end of a bridge hands items to everything around it
-            if(bridgeRange > 0 && (tile || !quiet(l, vx, vy))) continue;
+            if(bridgeRange > 0 && (tile || !quiet(l, vx, vy, dv, Dir.opposite(d)))) continue;
             for(int k = 2; k <= bridgeRange; k++){
                 int bx = vx - k * Dir.DX[d], by = vy - k * Dir.DY[d];
-                if(!l.isFree(bx, by)) continue;
+                if(!l.isOpen(bx, by)) continue;
                 int b = g.idx(bx, by);
                 push(b * 4 + d, c + tileCost[b] + turn + BRIDGE, state, BRIDGED + k, spare[state], joinTile[state]);
                 break;
@@ -199,12 +199,17 @@ public final class PathFinder{
 
     private boolean clean, onTile;
 
-    /** Whether a bridge can end on the tile without handing items to a dedicated belt or to a building of the player. */
-    private boolean quiet(Layout l, int x, int y){
+    /**
+     * Whether a bridge can end on the tile without handing items to other belts or to a building of the player.
+     *
+     * @param ahead direction in which the route goes on
+     * @param back direction that the bridge comes from
+     */
+    private boolean quiet(Layout l, int x, int y, int ahead, int back){
         if(l.mustBeQuiet(x, y)) return false;
         for(int s = 0; s < 4; s++){
             int nx = x + Dir.DX[s], ny = y + Dir.DY[s];
-            if(g.in(nx, ny) && (clean ? l.isBelt(nx, ny) : l.isPure(nx, ny))) return false;
+            if(g.in(nx, ny) && (clean ? l.isBelt(nx, ny) : l.isPure(nx, ny) || s != ahead && s != back && l.takes(nx, ny, s))) return false;
         }
         return true;
     }

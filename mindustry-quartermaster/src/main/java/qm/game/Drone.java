@@ -4,6 +4,7 @@ import arc.math.*;
 import arc.math.geom.*;
 import arc.util.*;
 import mindustry.*;
+import mindustry.content.*;
 import mindustry.entities.units.*;
 import mindustry.gen.*;
 import mindustry.type.*;
@@ -40,8 +41,8 @@ public final class Drone extends AIController{
     }
 
     Errand errand;
-    /** Ticks until the next item transfer is allowed. */
-    private float cooldown;
+    /** Ticks until the next item transfer is allowed, and ticks since the unit has mined something. */
+    private float cooldown, sinceMining;
     /** Ticks spent carrying, for statistics. */
     public int carrying;
 
@@ -57,6 +58,7 @@ public final class Drone extends AIController{
         unit.updateBuilding = true;
         BuildPlan plan = unit.buildPlan();
         cooldown -= Time.delta;
+        sinceMining += Time.delta;
         if(errand != null) carry(core);
         Building to = errand == null ? null : errand.loaded ? errand.target : core;
         if(to != null && !unit.within(to, REACH)){
@@ -79,6 +81,9 @@ public final class Drone extends AIController{
         }
     }
 
+    /** Ticks that a mined item takes to reach the unit. */
+    private static final float IN_FLIGHT = Fx.itemTransfer.lifetime + 1;
+
     /** Distance over which players can take and hand over items. */
     private static final float REACH = Vars.itemTransferRange * 0.97f;
 
@@ -86,7 +91,7 @@ public final class Drone extends AIController{
     static double tripSeconds(Unit unit, Building to){
         CoreBuild core = unit.team.core();
         double flight = core == null ? 0 : Math.max(0, core.dst(to) - 2 * REACH) / Math.max(0.1, unit.type.speed * 60);
-        return 2 * (Vars.state.rules.itemDepositCooldown + flight) + 0.1;
+        return 2 * (Vars.state.rules.itemDepositCooldown + flight) + IN_FLIGHT / 60 + 0.1;
     }
 
     /** Whether the unit can start another errand. */
@@ -104,7 +109,8 @@ public final class Drone extends AIController{
         }
         if(cooldown > 0) return;
         if(!errand.loaded){
-            if(!unit.within(core, Vars.itemTransferRange)) return;
+            //mined items that are still on their way to the unit would replace whatever it holds when they arrive
+            if(!unit.within(core, Vars.itemTransferRange) || sinceMining < IN_FLIGHT) return;
             if(unit.stack.amount > 0 && unit.item() != item) putAway(core);
             int n = Math.min(Math.min(errand.amount, core.items.get(item)), unit.maxAccepted(item));
             if(n <= 0){
@@ -151,7 +157,10 @@ public final class Drone extends AIController{
         }
         if(ore != null && unit.validMine(ore)){
             if(unit.mineTile != ore) unit.mineTile = ore;
-            if(unit.mining()) mining++;
+            if(unit.mining()){
+                mining++;
+                sinceMining = 0;
+            }
         }else if(unit.mineTile != null){
             unit.mineTile = null;
         }

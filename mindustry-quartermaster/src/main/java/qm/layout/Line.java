@@ -61,4 +61,13 @@ public final class Line{
     public int length(){
         return tiles.length;
     }
+
+    /** Whether the line passes no tile twice, the one that it ends in included. */
+    public boolean isSimple(){
+        for(int i = 0; i < tiles.length; i++){
+            if(tiles[i] == join) return false;
+            for(int k = i + 1; k < tiles.length; k++) if(tiles[k] == tiles[i]) return false;
+        }
+        return true;
+    }
 }

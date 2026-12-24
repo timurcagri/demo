@@ -69,6 +69,9 @@ public final class Agent{
     private final IntIntMap avoid = new IntIntMap();
     private int coreSize;
 
+    /** While set, the agent neither plans nor does anything. */
+    public boolean paused;
+
     public int completed, adopted, rebuilt, failed;
     /** Receives notes about decisions, for troubleshooting; may be null. */
     public java.util.function.Consumer<String> log;
@@ -242,6 +245,13 @@ public final class Agent{
             coreSize = core.block.size;
         }
 
+        if(paused){
+            if(!unit.plans().isEmpty()) unit.clearBuilding();
+            drone.ore = null;
+            drone.errand = null;
+            return;
+        }
+
         Plan next = brain.poll();
         if(next != null){
             //what has been planned for a situation that does not exist any more is of no use
@@ -329,11 +339,13 @@ public final class Agent{
                 q.from.otherIncome = p.otherIncome;
                 q.from.demandRate = new double[plan.bp.demands.size()];
                 q.from.demandCarry = new double[plan.bp.demands.size()];
+                q.from.carrying = new boolean[plan.bp.demands.size()];
                 for(Demand d : p.demands) for(int k = 0; k < plan.bp.demands.size(); k++) if(plan.bp.demands.get(k).id == d.id){
                     q.from.demandRate[k] = d.rate;
                     q.from.demandCarry[k] = d.carry;
                 }
-                q.rest = line.subList(ahead.count, line.size()).stream().mapToInt(s -> s.token).toArray();
+                //whether deliveries by hand go on is decided anew every time
+                q.rest = java.util.stream.IntStream.concat(Arrays.stream(economy.deliveries(ahead.state)), line.subList(ahead.count, line.size()).stream().mapToInt(s -> s.token)).toArray();
             }
         }
         if(rebuild) queue.clear();
@@ -385,6 +397,7 @@ public final class Agent{
     private void adopt(Plan p){
         //steps that were promised to the planner stay in front of the new ones
         while(queue.size() > Math.max(0, quota)) queue.removeLast();
+        queue.removeIf(t -> t.step.type == Economy.CARRY);
         quota = Integer.MAX_VALUE;
         if(plan == null || p.bp != plan.bp){
             works = new Works(p.bp, team);
@@ -396,7 +409,12 @@ public final class Agent{
         plan = p;
         economy = p.economy(p.start);
         state = works.survey(p.start);
-        for(Economy.Step s : p.steps) queue.add(new Task(works, s));
+        boolean first = true;
+        for(Economy.Step s : p.steps){
+            first &= s.type == Economy.CARRY;
+            if(first) state.carrying[s.object] = true;
+            else queue.add(new Task(works, s));
+        }
         measure();
         adopted++;
         thinkAt = pause > 1e6 ? Long.MAX_VALUE : tick + (long)((hasty ? 0.5 : pause) * 60);
@@ -441,6 +459,13 @@ public final class Agent{
         double[] open = open(), need = null;
         while(!queue.isEmpty() && active.size() < 3 && quota > 0){
             Task t = queue.peekFirst();
+            if(t.step.type == Economy.CARRY){
+                queue.removeFirst();
+                if(quota != Integer.MAX_VALUE) quota--;
+                state.carrying[t.step.object] = true;
+                measure();
+                continue;
+            }
             List<Placement> parts = t.works.missing(t.works.bp.parts(t.step, state.treeFast));
             double[] cost = t.step.type == Economy.CORE_UPGRADE ? t.step.core.cost : Slot.cost(cat, parts);
             boolean ok = true;
@@ -499,14 +524,16 @@ public final class Agent{
 
     /** Updates what the model says about the present state. */
     private void measure(){
+        state.stock = stock(team.core());
         income = economy.income(state);
-        double[] share = economy.beltShare(state);
+        double[][] supply = economy.supply(state);
         for(Customer c : customers){
-            c.belt = 0;
+            c.belt = c.hand = 0;
             c.problem = null;
-            for(int k = 0; k < share.length; k++){
+            for(int k = 0; k < supply[0].length; k++){
                 if(plan.bp.demands.get(k).id != c.id) continue;
-                c.belt = share[k];
+                c.belt = supply[0][k];
+                c.hand = supply[1][k];
                 c.problem = plan.bp.problems[k];
             }
         }
@@ -518,7 +545,7 @@ public final class Agent{
         double most = 0, open[] = null;
         for(Customer c : customers){
             Building b = c.building(this);
-            if(b == null || c.due < 1 || !b.allowDeposit() || !Customer.takes(b, c.item)) continue;
+            if(b == null || c.due < 1 || c.byHand(b) <= 0 || !b.allowDeposit() || !Customer.takes(b, c.item)) continue;
             int batch = c.batch(b, unit), room = b.acceptStack(c.item, batch, unit);
             int least = c.load(b, unit, customers.size());
             if(Math.min(room, c.due) < least) continue;
@@ -597,13 +624,18 @@ public final class Agent{
             Building b = works.origin(c).build;
             if(owns(b) && b.block == CatalogReader.block(c.block)) demolish(b);
         }
+        boolean removing = false;
+        for(Task t : active) removing |= !t.removals.isEmpty();
         for(Building b : buildings()){
             if(!zone.get(b.tile.x, b.tile.y)) continue;
             if(b instanceof ConstructBuild){
                 if(!ordered(b.tile, false) && !wanted(b.tile)) demolish(b);
             }else if(b instanceof Conveyor.ConveyorBuild c && !(c.next instanceof CoreBuild)){
                 Grid g = works.bp.g;
-                if(works.bp.harmful(b.tile.x - g.offX, b.tile.y - g.offY, c.rotation, c.next != null && !owns(c.next))) demolish(b);
+                int x = b.tile.x - g.offX, y = b.tile.y - g.offY;
+                if(works.bp.harmful(x, y, c.rotation, c.next != null && !owns(c.next)) || !removing && works.bp.fouled(x, y, works)) demolish(b);
+            }else if(b.block == CatalogReader.block(cat.junction) || b.block == CatalogReader.block(cat.bridge)){
+                if(works.bp.leaks(b.tile.x - works.bp.g.offX, b.tile.y - works.bp.g.offY)) demolish(b);
             }
         }
     }

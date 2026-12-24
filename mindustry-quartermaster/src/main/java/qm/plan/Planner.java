@@ -6,7 +6,7 @@ import qm.model.*;
 import java.util.*;
 import java.util.concurrent.*;
 
-/** Turns a problem into a plan. Independent of the game, deterministic apart from its time limits. */
+/** Turns a problem into a plan. Independent of the game. */
 public final class Planner{
     /** Value of an item that arrives when the core is full, relative to one that can be stored. */
     static final double SURPLUS = 0.2;
@@ -16,6 +16,8 @@ public final class Planner{
     public long seed = 1;
     /** Prints how the variants compare. */
     public boolean verbose;
+    /** Limits the amount of work instead of the time, which makes plans repeatable. */
+    public boolean repeatable;
 
     public Planner(ExecutorService pool, int threads){
         this.pool = pool;
@@ -149,12 +151,13 @@ public final class Planner{
         //where the new plan uses a tile it replaces what is there anyway
         for(Placement q : leftovers) if(best.bp.layout.occ[p.grid.idx(q.x, q.y)] <= Layout.FREE) clears.add(q);
         best.bp.clears = clears;
-        long left = Math.max(100, begin + millis - System.currentTimeMillis());
+        long passed = repeatable ? (layoutTime + roughTime) * count / threads : System.currentTimeMillis() - begin;
+        long left = Math.max(100, millis - passed);
         return polish(best, best.start, best.seq, left);
     }
 
-    /** Number of competing variants to actually try, and fixed effort of the layout search; for repeatable experiments. */
-    public int limitVariants = Integer.MAX_VALUE, layoutIterations = 0;
+    /** Largest number of competing variants to try. */
+    public int limitVariants = Integer.MAX_VALUE;
 
     private Plan variant(Problem p, Tech tech, Layout inherited, Catalog.Core next, List<BlueprintBuilder.Side> old, List<BlueprintBuilder.Side> free, double[] price, Variant v, long layoutTime, long roughTime, Economy before, int[] hint){
         Catalog cat = p.cat;
@@ -164,8 +167,9 @@ public final class Planner{
         prm.target = targets(p, tech, sites);
         prm.capacity = v.capacity;
         prm.beltCost = v.beltCost;
-        prm.iterations = layoutIterations > 0 ? layoutIterations : 100000;
-        prm.millis = layoutIterations > 0 ? Long.MAX_VALUE / 4 : layoutTime;
+        prm.iterations = 100000;
+        prm.millis = layoutTime;
+        prm.clock = new Clock(!repeatable);
         prm.seed = v.seed;
         List<Catalog.Crafter> recipes = new ArrayList<>();
         for(Catalog.Crafter c : cat.crafters) if(tech.affordable(c, p.stock) && tech.fed(c)) recipes.add(c);
@@ -210,7 +214,7 @@ public final class Planner{
         plan.start = start(p, plan.bp);
         Economy eco = plan.economy(plan.start);
         int[] start = before == null ? null : eco.translate(before, hint);
-        Scheduler.Result r = new Scheduler(eco, v.seed).optimize(start, Integer.MAX_VALUE, System.currentTimeMillis() + roughTime);
+        Scheduler.Result r = new Scheduler(eco, v.seed, new Clock(!repeatable)).optimize(start, Integer.MAX_VALUE, roughTime);
         plan.seq = r.seq;
         plan.value = r.value;
         plan.evaluations = r.evaluations;
@@ -386,11 +390,10 @@ public final class Planner{
 
     /** Improves the schedule of a plan from a given state, on all threads. */
     public Plan polish(Plan plan, Economy.Start from, int[] hint, long millis) throws InterruptedException{
-        long deadline = System.currentTimeMillis() + millis;
         List<Future<Scheduler.Result>> futures = new ArrayList<>();
         for(int k = 0; k < threads; k++){
             long sd = seed * 1000 + k;
-            futures.add(pool.submit(() -> new Scheduler(plan.economy(from), sd).optimize(hint, Integer.MAX_VALUE, deadline)));
+            futures.add(pool.submit(() -> new Scheduler(plan.economy(from), sd, new Clock(!repeatable)).optimize(hint, Integer.MAX_VALUE, millis)));
         }
         Plan r = new Plan();
         r.problem = plan.problem;

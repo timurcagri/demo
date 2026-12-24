@@ -48,21 +48,24 @@ public final class Scheduler{
             }
         }
 
-        /** Anneals until the deadline or until the evaluations are used up; the temperature falls to zero towards the end. */
-        void anneal(double heat, int budget, long deadline){
+        /** Anneals until a point in time or until the evaluations are used up; the temperature falls to zero towards the end. */
+        void anneal(double heat, int budget, long until){
             int begin = evaluations;
-            long from = System.nanoTime(), until = from + Math.max(0, deadline - System.currentTimeMillis()) * 1000000L;
+            long from = clock.now();
             double t0 = Math.abs(bestValue) * heat, progress = 0;
             for(int it = 0; evaluations - begin < budget; it++){
                 if((it & 7) == 0){
-                    long now = System.nanoTime();
+                    long now = clock.now();
                     if(now >= until) break;
                     progress = Math.max((evaluations - begin) / (double)budget, (now - from) / (double)Math.max(1, until - from));
                 }
                 System.arraycopy(cur, 0, next, 0, n);
                 System.arraycopy(count, 0, nextCount, 0, count.length);
                 int nn = move(next, n, nextCount);
-                if(nn < 0) continue;
+                if(nn < 0){
+                    clock.spend(TRIAL);
+                    continue;
+                }
                 double v = evaluate(next, nn), temp = t0 * (1 - progress) * (1 - progress);
                 if(v >= value || temp > 0 && rng.next() < Math.exp((v - value) / temp)){
                     int[] h = cur;
@@ -83,14 +86,19 @@ public final class Scheduler{
         }
     }
 
+    /** Typical nanoseconds per simulation, and per token that is tried for each step of a construction. */
+    private static final long EVALUATION = 45_000, TRIAL = 1_000;
+
     private final Economy eco;
+    private final Clock clock;
     private final Rng rng;
     /** Longest possible schedule. */
     private final int cap;
     private int evaluations;
 
-    public Scheduler(Economy eco, long seed){
+    public Scheduler(Economy eco, long seed, Clock clock){
         this.eco = eco;
+        this.clock = clock;
         rng = new Rng(seed);
         int c = 0;
         for(int t = 0; t < eco.tokens; t++) c += eco.tMax[t];
@@ -99,15 +107,17 @@ public final class Scheduler{
 
     private double evaluate(int[] seq, int n){
         evaluations++;
+        clock.spend(EVALUATION);
         return eco.simulate(seq, n, null);
     }
 
     /**
      * @param hint schedule to start from, may be null
-     * @param budget number of simulations; the search also stops at the deadline
+     * @param budget number of simulations
+     * @param millis time after which the search stops in any case
      */
-    public Result optimize(int[] hint, int budget, long deadline){
-        long begin = System.currentTimeMillis(), total = Math.max(1, deadline - begin);
+    public Result optimize(int[] hint, int budget, long millis){
+        long begin = clock.now(), total = Math.max(1, millis) * 1000000L, deadline = begin + total;
         Result r = new Result();
         List<Chain> chains = new ArrayList<>();
         if(hint != null){
@@ -131,7 +141,7 @@ public final class Scheduler{
         Comparator<Chain> order = Comparator.comparingDouble(c -> -c.bestValue);
         if(eco.tokens > 0){
             //half of the time to find out which start is promising, the rest for the most promising ones
-            long now = System.currentTimeMillis(), left = Math.max(0, deadline - now);
+            long now = clock.now(), left = Math.max(0, deadline - now);
             int spent = evaluations, open = Math.max(0, budget - spent);
             double[] share = {0.45, 0.25, 0.3}, heat = {0.004, 0.003, 0.002};
             for(int round = 0; round < 3; round++){
@@ -155,7 +165,7 @@ public final class Scheduler{
 
     /** Starts a chain with the best of several constructed schedules: first from random weights, then around the best weights. */
     private void construct(Chain c, int tries, boolean plain, long deadline){
-        double[] w = new double[eco.m], bw = null;
+        double[] w = new double[eco.m + 1], bw = null;
         double best = Double.NEGATIVE_INFINITY;
         int[] seq = {};
         for(int k = 0; k < tries; k++){
@@ -164,14 +174,17 @@ public final class Scheduler{
                 else if(k < tries / 2 + 1 || bw == null) w[i] = Math.exp(rng.range(-1.4, 1.4));
                 else w[i] = bw[i] * Math.exp(rng.range(-0.5, 0.5));
             }
+            //demands can be served at once by hand, or after the economy has grown
+            if(k > 0 && k < tries / 2 + 1) w[eco.m] = Math.exp(rng.range(-4, 1));
             int[] q = eco.construct(w, cap);
+            clock.spend(TRIAL * eco.tokens * (q.length + 1));
             double v = evaluate(q, q.length);
             if(v > best){
                 best = v;
                 seq = q;
                 bw = w.clone();
             }
-            if(System.currentTimeMillis() > deadline) break;
+            if(clock.now() > deadline) break;
         }
         c.start(seq);
     }

@@ -52,6 +52,8 @@ public final class Blueprint{
         public int x, y, size, item;
         /** Line and tile index that the drill feeds; line -1 if it touches the core. */
         public int line, pos;
+        /** All belt tiles on which it puts items, as pairs of line and index. */
+        public int[] entries = {};
         public Catalog.Drill[] levels;
         public double[] rates;
         /** Drills of an earlier plan that have to go when this one is built. */
@@ -156,6 +158,7 @@ public final class Blueprint{
         if(like.demandRate != null && like.demandRate.length == demands.size()){
             s.demandRate = like.demandRate;
             s.demandCarry = like.demandCarry;
+            s.carrying = like.carrying.clone();
         }
         boolean[] slow = new boolean[treeCount], any = new boolean[treeCount];
         for(int l = 0; l < lineCount; l++){
@@ -260,17 +263,19 @@ public final class Blueprint{
     /** Directions of the planned belts on each tile, one bit each. */
     private byte[] directions;
     /** Tiles through which items get onto dedicated belts, and tiles where such a belt would push items to. */
-    private boolean[] dedicated, front;
+    private boolean[] dedicated, front, landing;
 
     private void index(){
         if(directions != null) return;
         byte[] all = new byte[g.w * g.h];
         dedicated = new boolean[all.length];
         front = new boolean[all.length];
+        landing = new boolean[all.length];
         for(Line line : layout.lines){
             for(int k = 0; k < line.length(); k++){
                 int t = line.tiles[k];
                 all[t] |= (byte)(1 << line.dirs[k]);
+                landing[t] |= line.roles[k] == Line.BRIDGE_OUT;
                 //junctions pass everything on, possibly to a dedicated belt behind them
                 dedicated[t] |= line.only != -1 || layout.isCrossing(t) || straight[t];
             }
@@ -283,7 +288,8 @@ public final class Blueprint{
 
     /**
      * Whether a conveyor that stands on a tile is left over from an earlier plan and does harm now: because it leads into a building
-     * of the player or into a belt that is dedicated to one item, or because it takes items away from the end of such a belt.
+     * of the player or into a belt that is dedicated to one item, or because it takes items away from the end of such a belt or
+     * from the end of a bridge.
      *
      * @param foreign whether it leads into a building of the player that takes items
      */
@@ -292,7 +298,44 @@ public final class Blueprint{
         if(g.in(x, y) && (directions[g.idx(x, y)] >> rotation & 1) != 0) return false;
         if(foreign || g.in(x, y) && front[g.idx(x, y)]) return true;
         int nx = x + Dir.DX[rotation], ny = y + Dir.DY[rotation];
-        return g.in(nx, ny) && dedicated[g.idx(nx, ny)];
+        if(g.in(nx, ny) && dedicated[g.idx(nx, ny)]) return true;
+        for(int s = 0; s < 4; s++){
+            nx = x + Dir.DX[s];
+            ny = y + Dir.DY[s];
+            if(s != rotation && g.in(nx, ny) && landing[g.idx(nx, ny)]) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Whether a junction or bridge on a tile is left over from an earlier plan and touches a belt that is dedicated to one item, or
+     * a building of the player: it passes on whatever a drill or belt beside it hands over.
+     */
+    public boolean leaks(int x, int y){
+        index();
+        if(!g.in(x, y) || directions[g.idx(x, y)] != 0) return false;
+        for(int s = 0; s < 4; s++){
+            int nx = x + Dir.DX[s], ny = y + Dir.DY[s];
+            if(g.in(nx, ny) && (dedicated[g.idx(nx, ny)] || front[g.idx(nx, ny)] || g.accepts[g.idx(nx, ny)])) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Whether a belt that stands where one for a single item is planned gets something else from a drill that has yet to go. Until then
+     * it is better to have a gap there.
+     */
+    public boolean fouled(int x, int y, Ground ground){
+        if(!layout.isPure(x, y)) return false;
+        for(SupplyPlanner.Link k : links){
+            for(Placement p : k.removes){
+                boolean column = x >= p.x && x < p.x + p.block.size, row = y >= p.y && y < p.y + p.block.size;
+                if(!(column && (y == p.y - 1 || y == p.y + p.block.size) || row && (x == p.x - 1 || x == p.x + p.block.size))) continue;
+                Placement q = ground.at(p.x, p.y);
+                if(q != null && q.block instanceof Catalog.Drill) return true;
+            }
+        }
+        return false;
     }
 
     /** Everything that a step needs, in the order in which it should be built. Parts that already stand are included. */

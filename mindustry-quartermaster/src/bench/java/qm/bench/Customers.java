@@ -15,16 +15,16 @@ import java.util.*;
 /**
  * Consumers for tests. The specification is a list like "graphite@10,-5:0.8;sand@-9,3:1:tile": item, position relative to the
  * core, items per second, and what is there: "tile" for an empty tile, or the name of a block, a container if nothing is given.
- * Containers and belts are emptied at the given rate, turrets shoot all the time; everything else works like in the game.
+ * Containers and belts are emptied at the given rate, turrets shoot all the time; the rest works like in the game.
  */
 final class Customers{
     private static final class One{
         Item item;
         Tile tile;
-        double rate, appetite, got, asked;
+        double rate, appetite, got, asked, progress;
         Block block;
         Customer customer;
-        int first = -1, dirt, before;
+        int first = -1, dirt, before, shots;
     }
 
     private final List<One> list = new ArrayList<>();
@@ -46,6 +46,7 @@ final class Customers{
             o.block = b.length < 3 ? Blocks.container : b[2].equals("tile") ? null : Vars.content.block(b[2]);
             o.tile = Vars.world.tile(core.tile.x + Integer.parseInt(c[0]), core.tile.y + Integer.parseInt(c[1]));
             if(o.block != null && o.tile.build == null) o.tile.setNet(o.block, Team.sharded, 0);
+            if(o.block instanceof mindustry.world.blocks.defense.turrets.ItemTurret k) k.alwaysShooting = true;
             o.customer = new Customer(list.size() + 1, o.tile.x, o.tile.y, o.item);
             o.customer.rate = o.rate;
             if(o.rate == 0) o.rate = Customer.appetite(o.tile.build, o.item);
@@ -85,29 +86,25 @@ final class Customers{
         if(o.first == -1) o.first = t;
     }
 
-    /** Uses up ammunition as if there was always something to shoot at. */
+    /** Counts the ammunition that a turret has got: what it has shot, and what it has more than before. */
     private void shoot(One o, mindustry.world.blocks.defense.turrets.ItemTurret.ItemTurretBuild k, int t){
         var turret = (mindustry.world.blocks.defense.turrets.ItemTurret)k.block;
+        if(!turret.ammoTypes.containsKey(o.item)) return;
         double worth = turret.ammoTypes.get(o.item).ammoMultiplier;
-        arrived(o, (int)Math.round((k.totalAmmo - o.before) / worth), t);
-        o.appetite = Math.min(o.appetite + o.rate / 60 * worth, 20);
-        while(o.appetite >= 1 && k.totalAmmo > 0){
-            var entry = k.ammo.peek();
-            entry.amount--;
-            k.totalAmmo--;
-            if(entry.amount <= 0) k.ammo.pop();
-            o.appetite--;
-        }
+        arrived(o, (int)Math.round((k.totalAmmo - o.before + (k.totalShots - o.shots) * turret.ammoPerShot) / worth), t);
         o.before = k.totalAmmo;
+        o.shots = k.totalShots;
         for(var e : k.ammo) if(((mindustry.world.blocks.defense.turrets.ItemTurret.ItemEntry)e).item != o.item) o.dirt++;
     }
 
-    /** Counts what a factory has used, and takes its products away. */
+    /** Counts what a factory has used by the times that it has started again, and takes its products away. */
     private void craft(One o, mindustry.world.blocks.production.GenericCrafter.GenericCrafterBuild k, int t){
-        int now = k.items.get(o.item);
-        if(now > o.before) arrived(o, now - o.before, t);
-        o.before = now;
-        for(ItemStack s : ((mindustry.world.blocks.production.GenericCrafter)k.block).outputItems) k.items.set(s.item, 0);
+        var factory = (mindustry.world.blocks.production.GenericCrafter)k.block;
+        int used = 0;
+        for(var c : factory.consumers) if(c instanceof mindustry.world.consumers.ConsumeItems i) for(ItemStack s : i.items) if(s.item == o.item) used = s.amount;
+        if(k.progress < o.progress) arrived(o, used, t);
+        o.progress = k.progress;
+        for(ItemStack s : factory.outputItems) k.items.set(s.item, 0);
         for(Item i : Vars.content.items()) if(i != o.item && k.items.get(i) > 0) o.dirt++;
     }
 
@@ -164,6 +161,11 @@ final class Customers{
                 }
             }
         }
+    }
+
+    /** Items that each consumer has got so far. */
+    double[] got(){
+        return list.stream().mapToDouble(o -> o.got).toArray();
     }
 
     boolean isEmpty(){

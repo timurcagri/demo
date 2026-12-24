@@ -24,6 +24,7 @@ public final class Stress{
             ExecutorService pool = Executors.newFixedThreadPool(1);
             Planner planner = new Planner(pool, 1);
             planner.limitVariants = 1;
+            planner.repeatable = true;
             Map<String, Integer> problems = new TreeMap<>(), broken = new TreeMap<>();
             int ways = 0, plans = 0, bad = 0, demands = 0, linked = 0, scenes = 0;
             for(String map : args){
@@ -47,6 +48,7 @@ public final class Stress{
                     for(int round = 0; round < 4 && System.currentTimeMillis() < end; round++){
                         s.disturb(round);
                         planner.seed = id * 10 + round;
+                        if(Boolean.getBoolean("qm.trace")) System.out.println("scene " + id + " round " + round);
                         Plan plan = planner.plan(s.p, budget);
                         if(plan == null) break;
                         plans++;
@@ -73,7 +75,7 @@ public final class Stress{
                         if(bad <= show){
                             System.out.println("== " + map + " scene " + id + " round " + round + " " + plan.bp.variant);
                             for(int i = 0; i < Math.min(6, a.errors.size()); i++) System.out.println("   " + a.errors.get(i));
-                            if(a.where != -1) System.out.println(a.draw(a.where, 9));
+                            if(a.where != -1) System.out.println(a.draw(a.where, only == -1 ? 9 : 60));
                         }
                     }
                 }
@@ -243,9 +245,10 @@ public final class Stress{
         private void tidy(Blueprint bp, Standing s){
             Grid g = p.grid;
             for(Placement q : new ArrayList<>(s.all())){
+                if((q.block == p.cat.junction || q.block == p.cat.bridge) && bp.leaks(q.x, q.y)) s.remove(q);
                 if(!(q.block instanceof Catalog.Belt)) continue;
                 int x = q.x + Dir.DX[q.rotation], y = q.y + Dir.DY[q.rotation];
-                if(bp.harmful(q.x, q.y, q.rotation, g.in(x, y) && g.accepts[g.idx(x, y)])) s.remove(q);
+                if(bp.harmful(q.x, q.y, q.rotation, g.in(x, y) && g.accepts[g.idx(x, y)]) || bp.fouled(q.x, q.y, s)) s.remove(q);
             }
         }
     }

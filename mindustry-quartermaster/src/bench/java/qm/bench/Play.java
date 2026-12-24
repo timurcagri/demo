@@ -23,6 +23,8 @@ public final class Play{
         /** Wall clock seconds per second that the same work takes with all processors. */
         double slowdown = 1;
         double spent;
+        /** Seconds that a job is taken to last, NaN if that is to be measured. */
+        double nominal = Double.NaN;
 
         @Override
         public void submit(Agent.Job job){
@@ -32,7 +34,7 @@ public final class Play{
             }catch(InterruptedException e){
                 throw new RuntimeException(e);
             }
-            double took = (System.nanoTime() - t0) / 1e9 / slowdown;
+            double took = Double.isNaN(nominal) ? (System.nanoTime() - t0) / 1e9 / slowdown : nominal;
             spent += took;
             due = tick + (long)(took * 60);
         }
@@ -67,9 +69,11 @@ public final class Play{
             planner.seed = Integer.getInteger("qm.seed", 1);
             planner.verbose = Boolean.getBoolean("qm.verbose");
             planner.limitVariants = Integer.getInteger("qm.variants", 99);
+            planner.repeatable = Boolean.parseBoolean(System.getProperty("qm.repeatable", "true"));
             ChargedBrain brain = new ChargedBrain();
             brain.slowdown = slowdown;
             Agent agent = new Agent(Team.sharded, Inspect.around(core, radius), brain, q -> {
+                if(planner.repeatable) brain.nominal = q.millis / 1000.0;
                 q.millis = (long)(q.millis * slowdown);
                 return planner.answer(q);
             });
@@ -123,12 +127,94 @@ public final class Play{
                     if(!customers.isEmpty()) System.out.println("       " + customers.report());
                 }
             }
+            if(Boolean.getBoolean("qm.check")) check(agent, customers, seconds * 60);
             if(Boolean.getBoolean("qm.maps")) customers.maps();
+            if(Boolean.getBoolean("qm.world")) System.out.println(Customers.map(core.tile.x, core.tile.y, radius + 1));
             if(Boolean.getBoolean("qm.show")) PlanDemo.describe(open ? first : agent.plan());
             if(System.getProperty("qm.image") != null) LayoutDemo.render(agent.plan().bp.layout, cat, new java.io.File(System.getProperty("qm.image") + "-" + map.replace('/', '-') + ".png"));
             System.out.printf("unit: building %.1fs mining %.1fs carrying %.1fs flushed %d mined %s | thinking %.1fs%n", agent.drone().building / 60.0, agent.drone().mining / 60.0, agent.drone().carrying / 60.0, agent.flushed, Arrays.toString(Arrays.copyOf(agent.drone().mined, 10)), brain.spent);
             if(events.outside + events.harmed > 0) System.out.println("RULES BROKEN: " + events.outside + " outside of the zone, " + events.harmed + " buildings of the player lost");
             pool.shutdownNow();
         });
+    }
+
+    /** Compares the steady state that the model predicts for what stands at the end with what really arrives at the core. */
+    private static void check(Agent agent, Customers customers, int t){
+        agent.paused = true;
+        for(int k = 0; k < 120 * 60; k++, t++) step(agent, customers, t);
+        Economy.Start state = agent.works().survey(agent.state());
+        CoreBuild core = Team.sharded.core();
+        double[] before = state.stock.clone(), model;
+        for(int i = 0; i < before.length; i++) before[i] = state.stock[i] = core.items.get(i);
+        Arrays.fill(state.carrying, false);
+        model = agent.plan().economy(state).income(state);
+        List<qm.plan.Placement> drills = new ArrayList<>();
+        List<Integer> full = new ArrayList<>();
+        Blueprint bp = agent.plan().bp;
+        for(int i = 0; i < bp.drills.size(); i++){
+            drills.add(state.drillLevel[i] < 0 ? null : bp.drills.get(i).placement(state.drillLevel[i]));
+            full.add(0);
+        }
+        List<mindustry.world.blocks.production.GenericCrafter.GenericCrafterBuild> works = new ArrayList<>();
+        List<String> names = new ArrayList<>();
+        for(int i = 0; i < bp.lineSlots.size(); i++){
+            int r = state.lineSlot[i];
+            if(r == -1) continue;
+            Slot slot = bp.lineSlots.get(i);
+            for(qm.plan.Placement o : slot.parts[r]) if(agent.works().origin(o).build instanceof mindustry.world.blocks.production.GenericCrafter.GenericCrafterBuild b){
+                works.add(b);
+                names.add(b.block.name + "@" + b.tile.x + "," + b.tile.y + " tree " + slot.tree + " line " + slot.line + "/" + slot.pos);
+            }
+        }
+        double[] got = customers.got();
+        float[] progress = new float[works.size()];
+        int[] runs = new int[works.size()], blocked = new int[works.size()], hungry = new int[works.size()];
+        for(int k = 0; k < 60 * 60; k++, t++){
+            step(agent, customers, t);
+            for(int i = 0; i < runs.length; i++){
+                var b = works.get(i);
+                if(b.progress < progress[i]) runs[i]++;
+                progress[i] = b.progress;
+                if(!b.shouldConsume()) blocked[i]++;
+                else if(b.efficiency <= 0) hungry[i]++;
+            }
+            for(int i = 0; i < drills.size(); i++){
+                if(drills.get(i) == null) continue;
+                var b = agent.works().origin(drills.get(i)).build;
+                if(b != null && b.items.total() >= b.block.itemCapacity) full.set(i, full.get(i) + 1);
+            }
+        }
+        for(int tree = -1; tree < bp.treeCount; tree++){
+            StringBuilder sb = new StringBuilder();
+            double raw = 0;
+            for(int i = 0; i < drills.size(); i++){
+                Blueprint.Drill d = bp.drills.get(i);
+                int own = d.line == -1 ? -1 : bp.treeOf[d.line];
+                if(own != tree || drills.get(i) == null) continue;
+                double rate = d.rates[state.drillLevel[i]];
+                raw += rate;
+                sb.append(String.format(" %s@%d,%d:%.2f line %d/%d%s", Vars.content.item(d.item).name, d.x + bp.g.offX, d.y + bp.g.offY, rate, d.line, d.pos, full.get(i) > 60 ? " BLOCKED " + full.get(i) / 36 + "%" : ""));
+            }
+            if(raw > 0) System.out.printf("tree %d%s raw %.2f capacity %.2f:%s%n", tree, tree >= 0 ? " root line " + bp.rootLine[tree] : "", raw, tree < 0 ? 0 : (state.treeFast[tree] ? bp.fast : bp.basic).capacity, sb);
+        }
+        for(int i = 0; i < runs.length; i++) System.out.printf("factory %s: %.0f%% busy, output blocked %d%%, without input %d%%%n", names.get(i), 100 * runs[i] * ((mindustry.world.blocks.production.GenericCrafter)works.get(i).block).craftTime / 3600, blocked[i] / 36, hungry[i] / 36);
+        StringBuilder sb = new StringBuilder("steady state, model/reality per minute:");
+        for(int i = 0; i < before.length; i++){
+            double real = core.items.get(i) - before[i];
+            if(Math.abs(model[i]) > 0.02 || real != 0) sb.append(String.format(" %s %.0f/%.0f", Vars.content.item(i).name, model[i] * 60, real));
+        }
+        double[][] supply = agent.plan().economy(state).supply(state);
+        sb.append(" | demands, asked/on belts in the model/arrived per minute:");
+        double[] later = customers.got();
+        for(int i = 0; i < got.length; i++){
+            for(int k = 0; k < bp.demands.size(); k++) if(bp.demands.get(k).id == i + 1) sb.append(String.format(" %.0f/%.0f/%.0f", 60 * state.demandRate[k], 60 * state.demandRate[k] * supply[0][k], later[i] - got[i]));
+        }
+        System.out.println(sb);
+    }
+
+    private static void step(Agent agent, Customers customers, int t){
+        agent.update();
+        Headless.tick();
+        customers.update(t);
     }
 }

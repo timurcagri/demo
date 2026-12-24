@@ -74,8 +74,8 @@ public final class SupplyPlanner{
     private final int[] tileCost;
     private final PathFinder pf, around;
     private final boolean unloaders;
-    /** Building of the agent on each tile, or null. */
-    private final Placement[] cover;
+    /** Building of the agent on each tile, or null; and what has been planned here that hands out items. */
+    private final Placement[] cover, planned;
 
     public SupplyPlanner(Problem p, Tech tech, int[] tileCost){
         this.p = p;
@@ -87,6 +87,7 @@ public final class SupplyPlanner{
         pf = p.demands.isEmpty() ? null : new PathFinder(g, cat);
         around = p.demands.isEmpty() ? null : new PathFinder(g, cat);
         cover = new Placement[g.w * g.h];
+        planned = new Placement[g.w * g.h];
         for(Placement q : p.standing.all()){
             for(int y = q.y; y < q.y + q.block.size; y++) for(int x = q.x; x < q.x + q.block.size; x++) if(g.in(x, y)) cover[g.idx(x, y)] = q;
         }
@@ -102,11 +103,9 @@ public final class SupplyPlanner{
         for(Demand d : p.demands){
             if(d.id != l.demand || d.item != l.only) continue;
             if(l.join != Line.DEMAND) return true;
-            int t = l.tiles[l.length() - 1], x = t % p.grid.w, y = t / p.grid.w;
-            if(d.size == 0) return x == d.x && y == d.y;
-            int way = l.dirs[l.length() - 1];
-            x += Dir.DX[way];
-            y += Dir.DY[way];
+            int t = l.tiles[l.length() - 1], way = l.dirs[l.length() - 1], x = t % p.grid.w + Dir.DX[way], y = t / p.grid.w + Dir.DY[way];
+            //the player may have put something behind the tile that would swallow the items
+            if(d.size == 0) return x - Dir.DX[way] == d.x && y - Dir.DY[way] == d.y && !(p.grid.in(x, y) && p.grid.accepts[p.grid.idx(x, y)]);
             return (d.entry >> way & 1) != 0 && x >= d.bx && y >= d.by && x < d.bx + d.size && y < d.by + d.size;
         }
         return false;
@@ -225,7 +224,7 @@ public final class SupplyPlanner{
             Line line = l.lines.get(outlets.get(k).line);
             //a router on an empty demand tile would send away what is wanted there
             int last = p.demands.get(outlets.get(k).demand).size == 0 ? line.length() - 1 : line.length();
-            for(int i = 1; i < last; i++){
+            for(int i = Math.max(1, fed(l, outlets.get(k)) + 1); i < last; i++){
                 if(line.roles[i] != Line.BELT || line.roles[i - 1] == Line.BRIDGE_IN || l.isCrossing(line.tiles[i]) || taken(k, i)) continue;
                 if(l.mustBeQuiet(line.tiles[i] % g.w, line.tiles[i] / g.w)) continue;
                 int[] s = start(l, line.tiles[i], PathFinder.INF);
@@ -267,7 +266,7 @@ public final class SupplyPlanner{
         Line line = route.line();
         line.only = d.item;
         line.demand = d.id;
-        if(!l.fits(line)){
+        if(!l.fits(line) || !line.isSimple()){
             problems[demand] = NO_WAY;
             return;
         }
@@ -279,13 +278,34 @@ public final class SupplyPlanner{
         o.door = door;
         if(parent != -1){
             branch(l, o, parent, branch);
-            clear(l, l.lines.get(outlets.get(parent).line).tiles[branch]);
+            int t = l.lines.get(outlets.get(parent).line).tiles[branch];
+            clear(l, t);
+            planned[t] = new Placement(cat.router, t % g.w, t / g.w, 0);
         }else{
             o.shields = shields(l, door, o.line);
+            planned[door] = Placement.item(cat.unloader, door % g.w, door / g.w, d.item);
             l.reserve(door % g.w, door / g.w, 1);
             clear(l, door);
             keep(l, o.shields, door);
         }
+    }
+
+    /** Last position on the belt of an outlet where something that stands already puts items on it, or -1. */
+    private int fed(Layout l, Outlet o){
+        Line line = l.lines.get(o.line);
+        int r = -1;
+        for(Line c : l.lines) if(c.join >= 0 && l.lineAt(c.join) == o.line) r = Math.max(r, l.posOf(o.line, c.join));
+        for(int d = 0; d < l.drills.size(); d++){
+            int[] f = l.feeds(d);
+            if(f != null && f[0] == o.line) r = Math.max(r, f[1]);
+        }
+        for(int i = r + 1; i < line.length(); i++){
+            for(int s = 0; s < 4; s++){
+                Placement q = p.standing.at(line.tiles[i] % g.w + Dir.DX[s], line.tiles[i] / g.w + Dir.DY[s]);
+                if(q != null && (q.block == cat.unloader || q.block == cat.sorter) && q.configKind == Placement.ITEM && q.configA == o.item) r = i;
+            }
+        }
+        return r;
     }
 
     /** Whether a belt in the zone could touch the consumer. */
@@ -340,9 +360,9 @@ public final class SupplyPlanner{
         for(int s = 0; s < 4; s++){
             int nx = x + Dir.DX[s], ny = y + Dir.DY[s];
             if(!g.in(nx, ny)) continue;
-            Placement q = cover[g.idx(nx, ny)];
+            Placement q = cover[g.idx(nx, ny)], r = planned[g.idx(nx, ny)];
             boolean consumer = end != null && nx >= end.bx && ny >= end.by && nx < end.bx + end.size && ny < end.by + end.size;
-            if(g.emits[g.idx(nx, ny)] && !consumer || q != null && spills(q, item)) return PathFinder.INF;
+            if(g.emits[g.idx(nx, ny)] && !consumer || q != null && spills(q, item) || r != null && spills(r, item)) return PathFinder.INF;
             if(l.isBridgeEnd(nx, ny) && !l.isPure(nx, ny)) return PathFinder.INF;
             if(foreign(l, nx, ny, item)) c += q != null && q.block instanceof Catalog.Drill ? STANDING_DRILL : DRILL;
         }
@@ -479,7 +499,8 @@ public final class SupplyPlanner{
         link.line = o.line;
         link.pos = pos;
         if(shields != null) link.parts.addAll(shields);
-        link.parts.add(Placement.item(cat.unloader, door % g.w, door / g.w, o.item));
+        planned[door] = Placement.item(cat.unloader, door % g.w, door / g.w, o.item);
+        link.parts.add(planned[door]);
         link.removes.addAll(o.removes);
         links.add(link);
     }
@@ -487,7 +508,7 @@ public final class SupplyPlanner{
     /**
      * An unloader puts its items on every belt that it touches. Junctions in place of these belts keep them out, because they only
      * let items pass straight on, and there must be nothing on the other side that could take them. Returns the junctions, or null
-     * if one of the belts cannot be protected like this.
+     * if one of the belts cannot be protected like this or if there is something else that would take the items.
      *
      * @param own belt that is meant to be fed, or -1
      */
@@ -495,9 +516,13 @@ public final class SupplyPlanner{
         List<Placement> out = new ArrayList<>();
         for(int s = 0; s < 4; s++){
             int x = door % g.w + Dir.DX[s], y = door / g.w + Dir.DY[s], ox = x + Dir.DX[s], oy = y + Dir.DY[s];
-            if(!l.isBelt(x, y)) continue;
+            if(!l.isBelt(x, y)){
+                if(g.in(x, y) && (passes(cover[g.idx(x, y)]) || passes(planned[g.idx(x, y)]))) return null;
+                continue;
+            }
             int t = g.idx(x, y), line = l.lineAt(t);
             if(line != -1 && line == own) continue;
+            if(passes(planned[t])) return null;
             if(line == -1 || l.mustBeQuiet(x, y) || cat.junction == null || !tech.affordable(cat.junction, p.stock)) return null;
             Line ln = l.lines.get(line);
             int k = l.posOf(line, t);
@@ -512,6 +537,21 @@ public final class SupplyPlanner{
             out.add(new Placement(cat.junction, x, y, 0));
         }
         return out;
+    }
+
+    /** Whether a building takes any item and passes it on. */
+    private boolean passes(Placement q){
+        return q != null && (q.block == cat.sorter || q.block == cat.invertedSorter || q.block == cat.underflow || q.block == cat.overflow || q.block == cat.router || q.block == cat.bridge || q.block == cat.junction);
+    }
+
+    private boolean besideUnloader(int x, int y){
+        for(int s = 0; s < 4; s++){
+            int nx = x + Dir.DX[s], ny = y + Dir.DY[s];
+            if(!g.in(nx, ny)) continue;
+            Placement a = cover[g.idx(nx, ny)], b = planned[g.idx(nx, ny)];
+            if(a != null && a.block == cat.unloader || b != null && b.block == cat.unloader) return true;
+        }
+        return false;
     }
 
     /** Keeps the tiles behind the junctions beside an unloader free. */
@@ -587,6 +627,7 @@ public final class SupplyPlanner{
             for(int k = 1; k < ln.length() - 1; k++){
                 if(flow[i][k] <= 1e-9 || !straight(l, i, k)) continue;
                 int d = ln.dirs[k], tx = ln.tiles[k] % g.w, ty = ln.tiles[k] / g.w;
+                if(besideUnloader(tx, ty)) continue;
                 for(int side = 1; side <= 3; side += 2){
                     int sd = (d + side) & 3, sx = tx + Dir.DX[sd], sy = ty + Dir.DY[sd], vx = sx + Dir.DX[sd], vy = sy + Dir.DY[sd];
                     if(!bare.isFree(sx, sy) || !g.in(vx, vy) || l.mustBeQuiet(tx, ty) || l.mustBeQuiet(sx, sy)) continue;
@@ -634,6 +675,7 @@ public final class SupplyPlanner{
                     c = route(around, v, dir);
                     if(touches(c, taboo)) continue;
                 }
+                if(!c.isSimple()) continue;
             }
             spot = s;
             connector = c;
@@ -695,8 +737,10 @@ public final class SupplyPlanner{
     }
 
     private void parts(Link link, int sx, int sy, int item, int tx, int ty){
-        link.parts.add(Placement.item(cat.sorter, sx, sy, item));
-        link.parts.add(new Placement(cat.underflow, tx, ty, 0));
+        planned[g.idx(sx, sy)] = Placement.item(cat.sorter, sx, sy, item);
+        planned[g.idx(tx, ty)] = new Placement(cat.underflow, tx, ty, 0);
+        link.parts.add(planned[g.idx(sx, sy)]);
+        link.parts.add(planned[g.idx(tx, ty)]);
     }
 
     /** Recognizes a tap from an earlier plan. */
@@ -794,8 +838,13 @@ public final class SupplyPlanner{
             int s = l.drills.get(i)[0];
             int[] at = l.feeds(i);
             if(l.sites.item[s] != item || at == null) continue;
+            //gates only divert what comes along the belt, not what gets on it beside them
+            int[] e = l.entries(s);
+            int before = 0;
+            for(int k = 0; k < e.length; k += 2) if(e[k] == at[0] && e[k + 1] < at[1]) before++;
+            f[at[0]][at[1]] += l.sites.rate[s] * factor * before / Math.max(1, e.length / 2);
             for(int line = at[0], pos = at[1]; line != -1; pos = l.parentPosOf(line), line = l.parentOf(line)){
-                for(int k = pos; k < f[line].length; k++) f[line][k] += l.sites.rate[s] * factor;
+                for(int k = pos + 1; k < f[line].length; k++) f[line][k] += l.sites.rate[s] * factor;
             }
         }
     }

@@ -44,6 +44,8 @@ public final class Layout{
     private final boolean[] quiet;
     /** Tiles of buildings that stand, at least partly, outside of the zone: they stay in use, but nothing changes there. */
     private final boolean[] outside;
+    /** Tiles beside the end of a bridge, which hands items to every belt around it. */
+    private final boolean[] beside;
 
     public Layout(Grid g, Sites sites){
         this.g = g;
@@ -63,6 +65,7 @@ public final class Layout{
         beltsOnly = new boolean[n];
         quiet = new boolean[n];
         outside = new boolean[n];
+        beside = new boolean[n];
         for(int y = 0; y < g.h; y++){
             for(int x = 0; x < g.w; x++){
                 if(!g.usable(x, y) || g.isCore(x, y)) occ[g.idx(x, y)] = BLOCKED;
@@ -91,6 +94,7 @@ public final class Layout{
         Arrays.fill(pure, -1);
         beltsOnly = base.beltsOnly;
         quiet = base.quiet;
+        beside = new boolean[n];
     }
 
     /** Keeps drills and factories away from an area. */
@@ -146,6 +150,18 @@ public final class Layout{
         return g.in(x, y) && occ[g.idx(x, y)] == FREE;
     }
 
+    /** Whether a new belt can go on the tile without taking items from the end of somebody else's bridge. */
+    public boolean isOpen(int x, int y){
+        return isFree(x, y) && !beside[g.idx(x, y)];
+    }
+
+    /** Whether a belt of the plan on the tile would take items from a neighbour in the opposite direction of {@code from}. */
+    boolean takes(int x, int y, int from){
+        if(!isBelt(x, y)) return false;
+        int node = node(g.idx(x, y));
+        return node == -1 || dir[node] != Dir.opposite(from) && role[node] != Line.BRIDGE_OUT;
+    }
+
     /** The only node on a tile, or -1 when there is none or two of them. */
     int node(int tile){
         boolean a = lineOf[tile] > 0, b = lineOf[tile + n] > 0;
@@ -195,6 +211,12 @@ public final class Layout{
             if(prev != -1) next[prev] = node;
             prev = node;
             if(l.only != -1) pure[t] = l.only;
+            if(l.roles[k] == Line.BRIDGE_OUT){
+                for(int s = 0; s < 4; s++){
+                    int x = t % g.w + Dir.DX[s], y = t / g.w + Dir.DY[s];
+                    if((k == 0 || s != Dir.opposite(l.dirs[k - 1])) && g.in(x, y)) beside[g.idx(x, y)] = true;
+                }
+            }
             belts++;
         }
         if(l.join == Line.CORE) next[prev] = TO_CORE;
@@ -296,6 +318,8 @@ public final class Layout{
                 if(pure[t] != -1 && pure[t] != sites.item[s]) return NONE;
                 int node = node(t);
                 if(node == -1 || role[node] == Line.BRIDGE_OUT) continue;
+                //bridges do not take anything from the side that they lead to
+                if(role[node] == Line.BRIDGE_IN && Dir.of(next[node] % n % g.w - x, next[node] % n / g.w - y) == Dir.opposite(side)) continue;
                 if(pure[t] != -1 && posOf(lineOf[node] - 1, t) >= lines.get(lineOf[node] - 1).open) continue;
                 if(best != NONE && lineOf[best] == lineOf[node]){
                     if(downstream(best, node)) best = node;
@@ -309,6 +333,30 @@ public final class Layout{
             }
         }
         return core ? TO_CORE : best;
+    }
+
+    /** Every belt tile on which a drill on the site puts items, as pairs of line and position; it serves them in turns. */
+    public int[] entries(int s){
+        int sx = sites.x[s], sy = sites.y[s], sz = sites.size[s], count = 0;
+        int[] r = new int[8 * sz];
+        for(int side = 0; side < 4; side++){
+            for(int k = 0; k < sz; k++){
+                int x = side == 0 ? sx + sz : side == 2 ? sx - 1 : sx + k;
+                int y = side == 1 ? sy + sz : side == 3 ? sy - 1 : sy + k;
+                if(!g.in(x, y) || g.isCore(x, y)) continue;
+                int t = g.idx(x, y), node = node(t);
+                if(node == -1){
+                    //a crossing passes on what goes in the direction of one of the two belts
+                    if(!isJunction(t) || dir[t] != side && dir[t + n] != side) continue;
+                    node = dir[t] == side ? t : t + n;
+                }else if(role[node] == Line.BRIDGE_OUT || dir[node] == Dir.opposite(side)){
+                    continue;
+                }
+                r[count++] = lineOf[node] - 1;
+                r[count++] = posOf(lineOf[node] - 1, t);
+            }
+        }
+        return Arrays.copyOf(r, count);
     }
 
     /** Whether b lies between a and the end of their common line. */

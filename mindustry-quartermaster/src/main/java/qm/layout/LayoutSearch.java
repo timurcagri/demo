@@ -37,6 +37,7 @@ public final class LayoutSearch{
         public double coreShare = 0;
         public int iterations = 400;
         public long millis = 2500;
+        public Clock clock = new Clock(true);
         public long seed = 1;
     }
 
@@ -91,19 +92,23 @@ public final class LayoutSearch{
     public Layout run(Layout base, List<Line> lines, List<Integer> drills){
         standing = new boolean[sites.n];
         for(int[] d : base.drills) standing[d[0]] = true;
-        long end = System.currentTimeMillis() + prm.millis;
+        Clock clock = prm.clock;
+        long begin = clock.now(), total = prm.millis * 1000000L;
         Layout cur = copy(base, null);
         for(Line line : lines) if(cur.fits(line)) cur.addLine(line);
         for(int d : drills) place(cur, d);
         construct(cur, 0);
+        clock.spend(4 * ITERATION);
         double curScore = score(cur);
         best = cur;
         bestScore = curScore;
         int fixed = base.lines.size();
         for(int it = 0; it < prm.iterations; it++){
-            if(System.currentTimeMillis() > end) break;
+            long passed = clock.now() - begin;
+            if(passed >= total) break;
             iterationsDone++;
-            double progress = Math.max(it / (double)prm.iterations, 1 - (end - System.currentTimeMillis()) / (double)prm.millis);
+            clock.spend(ITERATION);
+            double progress = Math.max(it / (double)prm.iterations, passed / (double)total);
             Layout l = copy(cur, destroy(cur, fixed));
             construct(l, 0.35);
             double sc = score(l);
@@ -122,6 +127,9 @@ public final class LayoutSearch{
         trim(best);
         return best;
     }
+
+    /** Typical nanoseconds per iteration. */
+    private static final long ITERATION = 5_000_000;
 
     /** Cost of a belt per tile, higher where it would cover ore; for routes that are planned outside the search. */
     public int[] tileCosts(){
@@ -323,9 +331,9 @@ public final class LayoutSearch{
             for(int r = 0; r < rows; r++){
                 int c = 0;
                 while(c < cols){
-                    while(c < cols && !(hor ? l.isFree(c, r) : l.isFree(r, c))) c++;
+                    while(c < cols && !(hor ? l.isOpen(c, r) : l.isOpen(r, c))) c++;
                     int from = c;
-                    while(c < cols && (hor ? l.isFree(c, r) : l.isFree(r, c))) c++;
+                    while(c < cols && (hor ? l.isOpen(c, r) : l.isOpen(r, c))) c++;
                     if(c > from) scanRun(l, hor, r, from, c - 1, raws, noise);
                 }
             }
@@ -490,6 +498,7 @@ public final class LayoutSearch{
             if(stamp[route.tiles[k]] == stampId) return null;
             stamp[route.tiles[k]] = stampId;
         }
+        if(route.join >= 0 && stamp[route.join] == stampId) return null;
         Lane r = new Lane();
         for(int s : raw.sites){
             boolean hit = false;

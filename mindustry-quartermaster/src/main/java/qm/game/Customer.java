@@ -27,12 +27,12 @@ public final class Customer{
     /** Importance relative to an ordinary demand. */
     public double weight = 1;
 
-    /** Share of the time in which the consumer would have taken more. */
+    /** Share of the time in which the consumer was at work or would have taken more. */
     double hunger = 1;
     /** Items that the consumer should have got by hand up to now, minus those that it got. */
     double due = 1e9;
-    /** Share of the demand that arrives on belts, according to the plan. */
-    double belt;
+    /** Share of the demand that arrives on belts, and items per second that are to be brought by hand, according to the plan. */
+    double belt, hand;
     /** Items brought by hand so far. */
     public int carried;
     /** Why no belt leads there, or null. */
@@ -87,15 +87,21 @@ public final class Customer{
     boolean watch(Agent agent, Unit unit, double seconds){
         Building b = building(agent), end = b == null ? Vars.world.build(x, y) : b;
         boolean hungry = end == null || !(end.team == agent.team) || end.acceptStack(item, 1, unit) > 0;
-        hunger += ((hungry ? 1 : 0) - hunger) * Math.min(1, seconds / MEMORY);
+        //a well supplied factory is always full, but it goes on consuming
+        boolean busy = b != null && b.block.hasConsumers && b.efficiency > 0;
+        hunger += ((hungry || busy ? 1 : 0) - hunger) * Math.min(1, seconds / MEMORY);
         double most = b == null ? 0 : Math.max(batch(b, unit), rate(b) * 20);
-        //belts need time to fill, and the model is not always right; so help out when the consumer is about to run dry
-        double byBelt = b != null && starving(b) ? 0 : belt;
-        due = Math.min(most, due + rate(b) * (1 - byBelt) * seconds);
+        due = Math.min(most, due + byHand(b) * seconds);
         int now = b == null ? 0 : b.pos() * 31 + b.block.id * 7 + (b.block.rotate ? b.rotation : 0) + (takes(b, item) ? 1 : 0) + 1;
         boolean changed = now != seen;
         seen = now;
         return changed;
+    }
+
+    /** Items per second that the unit should bring. */
+    double byHand(Building b){
+        //belts need time to fill, and the model is not always right; so help out when the consumer is about to run dry
+        return b != null && belt > 0 && starving(b) ? rate(b) : hand;
     }
 
     /** Items per second that the consumer takes when it is not full. */
@@ -155,7 +161,7 @@ public final class Customer{
         if(b != null && !takes(b, item)) return b.block.localizedName + " does not take " + item.localizedName;
         if(belt > 0.99) return "supplied by belt";
         String s = belt > 0 ? Math.round(belt * 100) + "% by belt" : null;
-        if(b != null && b.allowDeposit()) return s == null ? "supplied by hand" : s + ", the rest by hand";
+        if(hand > 0) return s == null ? "supplied by hand" : s + ", the rest by hand";
         return s != null ? s : problem != null ? problem : "no belt yet";
     }
 }

@@ -152,6 +152,7 @@ public final class BlueprintBuilder{
             int[] feeds = l.feeds(i);
             d.line = feeds == null ? -1 : feeds[0];
             d.pos = feeds == null ? 0 : feeds[1];
+            d.entries = l.entries(s);
             List<Catalog.Drill> levels = new ArrayList<>();
             List<Double> rates = new ArrayList<>();
             for(Catalog.Drill c : cat.drills){
@@ -194,6 +195,7 @@ public final class BlueprintBuilder{
             d.item = out[0];
             d.line = to[0];
             d.pos = to[1];
+            d.entries = l.entries(s);
             d.levels = new Catalog.Drill[]{c};
             d.rates = new double[]{c.rate(out[0], out[1])};
             d.ghost = true;
@@ -214,7 +216,8 @@ public final class BlueprintBuilder{
                 Placement p = ground.at(ln.tiles[k] % g.w, ln.tiles[k] / g.w);
                 if(p == null || p.block != cat.junction || ln.roles[k] != Line.BELT || ln.dirs[k] != ln.dirs[k - 1] || l.isCrossing(ln.tiles[k])) continue;
                 boolean fed = false;
-                for(Blueprint.Drill d : bp.drills) fed |= d.line == i && d.pos == k;
+                for(Blueprint.Drill d : bp.drills) for(int e = 0; e < d.entries.length; e += 2) fed |= d.entries[e] == i && d.entries[e + 1] == k;
+                for(SupplyPlanner.Link link : bp.links) fed |= link.line == i && link.pos == k;
                 for(int o = 0; o < bp.lineCount; o++) fed |= bp.parent[o] == i && bp.parentPos[o] == k;
                 if(!fed) bp.straight[ln.tiles[k]] = true;
             }
@@ -271,7 +274,8 @@ public final class BlueprintBuilder{
         Set<Long> joins = new HashSet<>();
         for(int i = 0; i < bp.lineCount; i++) if(bp.parent[i] != -1) joins.add(((long)bp.parent[i] << 32) | bp.parentPos[i]);
 
-        //factories that stand
+        //factories that stand; one between two belts belongs to the belt that brings more of what it needs
+        Map<Placement, Double> served = new HashMap<>();
         for(int i = 0; i < bp.lineCount; i++){
             Line ln = l.lines.get(i);
             for(int k = 1; k < ln.length(); k++){
@@ -282,6 +286,10 @@ public final class BlueprintBuilder{
                     Slot s = lineSlot(bp, i, k, side, null, joins);
                     if(s == null) continue;
                     s.tree = bp.treeOf[i];
+                    Placement factory = factory(s);
+                    double supply = supply(bp, i, k, (Catalog.Crafter)factory.block);
+                    if(supply <= served.getOrDefault(factory, -1.0)) continue;
+                    if(served.put(factory, supply) != null) bp.lineSlots.removeIf(o -> factory.equals(factory(o)));
                     bp.lineSlots.add(s);
                 }
             }
@@ -313,6 +321,22 @@ public final class BlueprintBuilder{
                 }
             }
         }
+    }
+
+    private static Placement factory(Slot s){
+        for(List<Placement> parts : s.parts) if(parts != null) for(Placement p : parts) if(p.block instanceof Catalog.Crafter) return p;
+        return null;
+    }
+
+    /** Runs per second of a factory for which all drills together send ingredients past a tile. */
+    private static double supply(Blueprint bp, int line, int pos, Catalog.Crafter c){
+        double[] flow = new double[c.in.length];
+        for(Blueprint.Drill d : bp.drills){
+            for(int l = d.line, p = d.pos; l != -1; p = bp.parentPos[l], l = bp.parent[l]) if(l == line && p <= pos) flow[d.item] += d.rates[d.rates.length - 1];
+        }
+        double x = 1;
+        for(int i = 0; i < flow.length; i++) if(c.in[i] > 0) x = Math.min(x, flow[i] / c.in[i]);
+        return x;
     }
 
     /** Whether items pass straight over the tile, so that a gate can replace the belt. */
@@ -402,6 +426,12 @@ public final class BlueprintBuilder{
     //endregion
     //region factories at the core
 
+    /** Whether something on the place could hand its products to a building of the player. */
+    private boolean besidePlayer(int x, int y, int size){
+        for(int dy = 0; dy < size; dy++) for(int dx = 0; dx < size; dx++) if(g.besideAcceptor(x + dx, y + dy)) return true;
+        return false;
+    }
+
     private void addCoreSlots(Blueprint bp, List<Side> sides){
         if(cat.unloader == null || !tech.affordable(cat.unloader, stock)) return;
         int pair = 0;
@@ -426,6 +456,8 @@ public final class BlueprintBuilder{
                     //the product can only be handed over where factory and core touch
                     if(from + c.size - 1 < 0 || from > g.coreSize - 1) continue;
                     int[] corner = sideCorner(g, s.dir, from, 1, c.size);
+                    Placement here = ground.at(corner[0], corner[1]);
+                    if((here == null || here.block != c) && besidePlayer(corner[0], corner[1], c.size)) continue;
                     slot.parts[r] = new ArrayList<>(List.of(new Placement(c, corner[0], corner[1], 0)));
                     any = true;
                 }

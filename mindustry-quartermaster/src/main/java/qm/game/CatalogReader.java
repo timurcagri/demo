@@ -245,9 +245,9 @@ public final class CatalogReader{
         return o;
     }
 
-    /** Engine content referenced by planner ids. */
+    /** Engine content referenced by planner ids; null if the block is not available in this game. */
     public static Block block(Catalog.Block b){
-        return Vars.content.block(b.id);
+        return b == null ? null : Vars.content.block(b.id);
     }
 
     public static Seq<Item> items(){
