@@ -73,6 +73,7 @@ public final class SupplyPlanner{
     private final Tech tech;
     private final int[] tileCost;
     private final PathFinder pf, around;
+    private final BlueprintBuilder builder;
     private final boolean unloaders;
     /** Building of the agent on each tile, or null; and what has been planned here that hands out items. */
     private final Placement[] cover, planned;
@@ -92,6 +93,7 @@ public final class SupplyPlanner{
             for(int y = q.y; y < q.y + q.block.size; y++) for(int x = q.x; x < q.x + q.block.size; x++) if(g.in(x, y)) cover[g.idx(x, y)] = q;
         }
         unloaders = cat.unloader != null && tech.affordable(cat.unloader, p.stock);
+        builder = new BlueprintBuilder(g, cat, tech, p.stock);
     }
 
     public List<Demand> demands(){
@@ -584,6 +586,54 @@ public final class SupplyPlanner{
         link.net = o.net;
         link.removes.addAll(o.removes);
         connect(l, link, t, p.demands.get(o.demand), main.limit, o.line);
+        spare(l, link, o.item);
+    }
+
+    /** Keeps later belts away from places for factories that can supply a tap. */
+    private void spare(Layout l, Link link, int item){
+        if(link.trunk == -1) return;
+        for(Catalog.Crafter c : cat.crafters){
+            if(c.out[item] <= 0) continue;
+            double[][][] in = ingredients(l, c);
+            List<int[]> near = new ArrayList<>();
+            for(int i = link.trunk; i < l.lines.size(); i++){
+                //how far it is from the beginning of the line to the tap, if it leads there
+                int way = i, before = l.lines.get(i).length();
+                while(way != -1 && way != link.trunk){
+                    int at = l.parentPosOf(way);
+                    way = l.parentOf(way);
+                    if(way == link.trunk) before += link.trunkPos - at;
+                    else if(way != -1) before += l.lines.get(way).length() - at;
+                }
+                if(way == -1) continue;
+                if(i == link.trunk) before = link.trunkPos;
+                for(int[] q : places(l, i, c, in)) if(before - q[0] >= c.size) near.add(new int[]{before - q[0], q[1], q[2]});
+            }
+            near.sort(Comparator.comparingInt(q -> q[0]));
+            for(int[] q : near.subList(0, Math.min(3, near.size()))) avoid(q[1], q[2], c.size);
+        }
+    }
+
+    /** Items per second that pass each tile of each line, per ingredient of a factory. */
+    private double[][][] ingredients(Layout l, Catalog.Crafter c){
+        double[][][] in = new double[c.in.length][][];
+        for(int j = 0; j < c.in.length; j++) if(c.in[j] > 0) in[j] = left(l, j);
+        return in;
+    }
+
+    /** Places beside a belt where a factory stands or fits. */
+    private List<int[]> places(Layout l, int line, Catalog.Crafter c, double[][][] in){
+        if(!tech.affordable(c, p.stock) || !BlueprintBuilder.fitsBeside(cat, c) || l.lines.get(line).only != -1) return List.of();
+        int root = line;
+        while(l.parentOf(root) != -1) root = l.parentOf(root);
+        if(l.lines.get(root).join != Line.CORE) return List.of();
+        boolean[] items = new boolean[cat.itemCount()];
+        for(int i = 0; i < items.length; i++){
+            if(in[i] == null) continue;
+            items[i] = in[i][line][in[i][line].length - 1] > 0;
+            if(!items[i]) return List.of();
+        }
+        return builder.places(l, line, c, items, links, p.standing);
     }
 
     /** Demands that no belt from the core can reach may still be supplied directly from a belt that passes by. */
@@ -597,6 +647,7 @@ public final class SupplyPlanner{
         int before = l.lines.size();
         connect(l, link, t, d, d.rate, -1);
         if(l.lines.size() == before) return;
+        spare(l, link, d.item);
         nets++;
         outlet(l, demand, before).net = link.net;
         problems[demand] = null;
@@ -809,26 +860,54 @@ public final class SupplyPlanner{
 
     /** Items per second of one kind over every tile of the lines that lead to the core, including what factories beside them can make. */
     private double[][] flows(Layout l, int item){
+        double[][] f = left(l, item);
+        for(Catalog.Crafter c : cat.crafters){
+            if(c.out[item] <= 0) continue;
+            double[][][] in = ingredients(l, c);
+            double[][] made = new double[f.length][];
+            for(int i = 0; i < f.length; i++) made[i] = new double[f[i].length];
+            //lines come after those that they lead to
+            for(int i = f.length - 1; i >= 0; i--){
+                List<int[]> places = places(l, i, c, in);
+                double[] own = new double[made[i].length];
+                for(int q = 0, count = 0, next = 0; q < places.size(); q++){
+                    int k = places.get(q)[0];
+                    //one factory needs so much of the belt, so that is how many there can be up to here
+                    if(k >= next && count < 3){
+                        count++;
+                        next = k + c.size;
+                    }
+                    //the products are on the belt when it has passed the factory
+                    for(int to = k + c.size; to < own.length; to++) own[to] = Math.max(own[to], Math.min(count, runs(c, in, i, k)) * c.out[item]);
+                }
+                for(int k = 0; k < own.length; k++){
+                    //whatever happens on the way, the ingredients can only be used once
+                    made[i][k] = Math.min(made[i][k] + own[k], runs(c, in, i, k) * c.out[item]);
+                    f[i][k] += made[i][k];
+                }
+                int to = l.parentOf(i);
+                if(to != -1) for(int k = l.parentPosOf(i); k < made[to].length; k++) made[to][k] += made[i][own.length - 1];
+            }
+        }
+        return f;
+    }
+
+    /** Factories of one kind that could work with what passes a tile. */
+    private static double runs(Catalog.Crafter c, double[][][] in, int line, int pos){
+        double x = Double.POSITIVE_INFINITY;
+        for(int j = 0; j < c.in.length; j++) if(c.in[j] > 0) x = Math.min(x, in[j][line][pos] / c.in[j]);
+        return x;
+    }
+
+    /** What the drills put on the belts, less what the taps that are planned already take away. */
+    private double[][] left(Layout l, int item){
         double[][] f = new double[l.lines.size()][];
         for(int i = 0; i < f.length; i++) f[i] = new double[l.lines.get(i).length()];
         add(l, item, 1, f);
-        for(Catalog.Crafter c : cat.crafters){
-            if(c.out[item] <= 0 || !tech.affordable(c, p.stock) || !BlueprintBuilder.fitsBeside(cat, c)) continue;
-            double[][] least = null;
-            for(int j = 0; j < c.in.length; j++){
-                if(c.in[j] <= 0) continue;
-                double[][] h = new double[f.length][];
-                for(int i = 0; i < f.length; i++) h[i] = new double[f[i].length];
-                add(l, j, c.out[item] / c.in[j], h);
-                if(least == null) least = h;
-                else for(int i = 0; i < f.length; i++) for(int k = 0; k < f[i].length; k++) least[i][k] = Math.min(least[i][k], h[i][k]);
-            }
-            if(least == null) continue;
-            //factories stand near the core, so their products are only on the last part of the way
-            for(int i = 0; i < f.length; i++){
-                if(l.parentOf(i) != -1) continue;
-                for(int k = f[i].length * 2 / 3; k < f[i].length; k++) f[i][k] += least[i][k] * 0.7;
-            }
+        for(Link o : links){
+            if(o.trunk == -1 || o.trunk >= f.length || l.lines.get(o.line).only != item) continue;
+            double take = Math.min(f[o.trunk][o.trunkPos], l.lines.get(o.line).limit);
+            for(int k = o.trunkPos; k < f[o.trunk].length; k++) f[o.trunk][k] = Math.max(0, f[o.trunk][k] - take);
         }
         return f;
     }

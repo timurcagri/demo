@@ -14,6 +14,8 @@ import java.util.*;
 public final class Slot{
     /** Tree of the line that passes, or -1 for slots at the core. */
     public int tree = -1;
+    /** Part of the line between two taps, see {@link Blueprint#sectionTree}. Factories in one section are interchangeable. */
+    public int section = -1;
     /** Line and index of the gate tile. */
     public int line = -1, pos;
     /** Core slots come in pairs that share an unloader and a generator. */

@@ -287,7 +287,7 @@ public final class BlueprintBuilder{
                     if(s == null) continue;
                     s.tree = bp.treeOf[i];
                     Placement factory = factory(s);
-                    double supply = supply(bp, i, k, (Catalog.Crafter)factory.block);
+                    double supply = supply(bp, i, k)[cat.crafters.indexOf((Catalog.Crafter)factory.block)];
                     if(supply <= served.getOrDefault(factory, -1.0)) continue;
                     if(served.put(factory, supply) != null) bp.lineSlots.removeIf(o -> factory.equals(factory(o)));
                     bp.lineSlots.add(s);
@@ -295,32 +295,99 @@ public final class BlueprintBuilder{
             }
         }
 
-        for(int t = 0; t < bp.treeCount; t++){
-            int line = bp.rootLine[t];
+        //lines that lead to the core come first, because everything that is on the belts passes there
+        for(int line = 0; line < bp.lineCount; line++){
             Line ln = l.lines.get(line);
-            if(ln.join != Line.CORE) continue;
+            int t = bp.treeOf[line];
+            boolean root = bp.parent[line] == -1;
+            if(ln.only != -1 || l.lines.get(bp.rootLine[t]).join != Line.CORE) continue;
             boolean[] items = new boolean[cat.itemCount()];
-            for(Blueprint.Drill d : bp.drills) if(d.line != -1 && bp.treeOf[d.line] == t) items[d.item] = true;
-            int found = 0, last = ln.length() - 1;
-            for(SupplyPlanner.Link link : bp.links) if(link.trunk == line) last = Math.min(last, link.trunkPos - 1);
-            for(int k = last; k >= 1 && found < 6; k--){
-                if(l.flowAt(line, k) < l.flowAt(line, ln.length() - 1) * 0.6) break;
-                for(int side = 1; side <= 3 && found < 6; side += 2){
-                    Slot s = lineSlot(bp, line, k, side, items, joins);
-                    if(s == null) continue;
-                    s.tree = t;
-                    bp.lineSlots.add(s);
-                    for(List<Placement> parts : s.parts){
-                        if(parts == null) continue;
-                        for(Placement p : parts){
-                            l.reserve(p.x, p.y, p.block.size);
-                            if(p.block == cat.underflow) gates.add(g.idx(p.x, p.y));
+            for(Blueprint.Drill d : bp.drills) for(int o = d.line; o != -1; o = bp.parent[o]) if(o == line) items[d.item] = true;
+            int[] taps = taps(bp, line);
+            for(int q = taps.length; q >= 0; q--){
+                int first = q == 0 ? 1 : taps[q - 1] + 1, last = (q == taps.length ? ln.length() : taps[q]) - 1, found = 0, most = !root ? 2 : taps.length == 0 ? 6 : 4;
+                for(int k = last; k >= first && found < most; k--){
+                    double[] supply = supply(bp, line, k);
+                    boolean enough = false;
+                    for(int r = 0; r < supply.length; r++) enough |= supply[r] >= LEAST_SUPPLY && fitsBeside(cat, cat.crafters.get(r));
+                    if(!enough) break;
+                    for(int side = 1; side <= 3 && found < most; side += 2){
+                        Slot s = lineSlot(bp, line, k, side, items, joins);
+                        if(s == null) continue;
+                        s.tree = t;
+                        boolean any = false;
+                        for(int r = 0; r < s.parts.length; r++){
+                            if(supply[r] < LEAST_SUPPLY) s.parts[r] = null;
+                            any |= s.parts[r] != null;
                         }
+                        if(!any) continue;
+                        bp.lineSlots.add(s);
+                        for(List<Placement> parts : s.parts){
+                            if(parts == null) continue;
+                            for(Placement p : parts){
+                                l.reserve(p.x, p.y, p.block.size);
+                                if(p.block == cat.underflow) gates.add(g.idx(p.x, p.y));
+                            }
+                        }
+                        found++;
                     }
-                    found++;
                 }
             }
         }
+
+        Map<Long, Integer> ids = new HashMap<>();
+        for(Slot s : bp.lineSlots){
+            int rank = 0;
+            for(int q : taps(bp, s.line)) if(q < s.pos) rank++;
+            s.section = ids.computeIfAbsent(((long)s.line << 32) | rank, k -> ids.size());
+        }
+        bp.sectionTree = new int[ids.size()];
+        bp.sectionRank = new int[ids.size()];
+        for(var e : ids.entrySet()){
+            bp.sectionTree[e.getValue()] = bp.treeOf[(int)(e.getKey() >> 32)];
+            bp.sectionRank[e.getValue()] = e.getKey().intValue();
+        }
+    }
+
+    /** Smallest share of its full speed that the drills must allow a factory. */
+    private static final double LEAST_SUPPLY = 0.3;
+
+    /** Positions of the taps on a line, in the order of the flow. */
+    private static int[] taps(Blueprint bp, int line){
+        return bp.links.stream().filter(k -> k.trunk == line).mapToInt(k -> k.trunkPos).sorted().toArray();
+    }
+
+    /**
+     * Positions on a line where a certain factory stands or fits beside it, in the order of the flow, each with the lower left corner
+     * of the factory. Nothing is reserved, so the places may overlap.
+     *
+     * @param items what the belt carries
+     * @param links taps that are planned already
+     */
+    List<int[]> places(Layout l, int line, Catalog.Crafter c, boolean[] items, List<SupplyPlanner.Link> links, Standing ground){
+        this.ground = ground;
+        gates.clear();
+        Blueprint bp = new Blueprint(l, cat, cat.belts.get(0), null, null);
+        for(SupplyPlanner.Link k : links){
+            for(Placement p : k.parts){
+                if(p.block == cat.underflow) gates.add(g.idx(p.x, p.y));
+                if(p.block == cat.junction) bp.shielded[g.idx(p.x, p.y)] = true;
+            }
+        }
+        for(Placement p : ground.all()) if(p.block == cat.underflow) gates.add(g.idx(p.x, p.y));
+        Set<Long> joins = new HashSet<>();
+        for(int i = 0; i < bp.lineCount; i++) if(bp.parent[i] != -1) joins.add(((long)bp.parent[i] << 32) | bp.parentPos[i]);
+        List<int[]> out = new ArrayList<>();
+        int r = cat.crafters.indexOf(c);
+        for(int k = 1; k < l.lines.get(line).length(); k++){
+            for(int side = 1; side <= 3; side += 2){
+                Slot s = lineSlot(bp, line, k, side, null, joins);
+                if(s == null || s.parts[r] == null) s = gates.contains(l.lines.get(line).tiles[k]) ? null : lineSlot(bp, line, k, side, items, joins);
+                if(s == null || s.parts[r] == null) continue;
+                for(Placement p : s.parts[r]) if(p.block == c) out.add(new int[]{k, p.x, p.y});
+            }
+        }
+        return out;
     }
 
     private static Placement factory(Slot s){
@@ -328,14 +395,17 @@ public final class BlueprintBuilder{
         return null;
     }
 
-    /** Runs per second of a factory for which all drills together send ingredients past a tile. */
-    private static double supply(Blueprint bp, int line, int pos, Catalog.Crafter c){
-        double[] flow = new double[c.in.length];
+    /** Share of its full speed at which each kind of factory could work with what all drills together send past a tile. */
+    private double[] supply(Blueprint bp, int line, int pos){
+        double[] flow = cat.zero(), x = new double[cat.crafters.size()];
         for(Blueprint.Drill d : bp.drills){
             for(int l = d.line, p = d.pos; l != -1; p = bp.parentPos[l], l = bp.parent[l]) if(l == line && p <= pos) flow[d.item] += d.rates[d.rates.length - 1];
         }
-        double x = 1;
-        for(int i = 0; i < flow.length; i++) if(c.in[i] > 0) x = Math.min(x, flow[i] / c.in[i]);
+        for(int r = 0; r < x.length; r++){
+            Catalog.Crafter c = cat.crafters.get(r);
+            x[r] = 1;
+            for(int i = 0; i < flow.length; i++) if(c.in[i] > 0) x[r] = Math.min(x[r], flow[i] / c.in[i]);
+        }
         return x;
     }
 

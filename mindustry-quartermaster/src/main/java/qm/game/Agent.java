@@ -60,7 +60,7 @@ public final class Agent{
     private int quota = Integer.MAX_VALUE;
     private Tile[] oreTile;
     private int wantedItem = -1;
-    private long tick, thinkAt;
+    private long tick, thinkAt, starving;
     private int thoughts;
     /** Whether a new ground plan is needed, and whether the present one has been made in a hurry. */
     private boolean rebuild, hasty;
@@ -428,9 +428,31 @@ public final class Agent{
         double[] open = cat.zero();
         for(BuildPlan b : unit.plans()){
             if(b.breaking || b.block == null) continue;
-            for(ItemStack s : b.block.requirements) open[s.item.id] += Math.round(s.amount * Vars.state.rules.buildCostMultiplier) * (1 - b.progress);
+            for(ItemStack s : b.block.requirements) open[s.item.id] += left(b, s);
         }
         return open;
+    }
+
+    /** How many items of a kind an order still needs. The builder takes whole items only, and always after the progress that they pay for. */
+    private static double left(BuildPlan b, ItemStack s){
+        return Math.ceil(Math.round(s.amount * Vars.state.rules.buildCostMultiplier) * (1 - b.progress) - 1e-4);
+    }
+
+    /**
+     * Whether all orders wait for items. The unit cannot mine while it builds, so it has to leave the building sites until it is
+     * possible to complete one of them, or else it might wait forever for something that nobody but itself can supply.
+     */
+    private boolean starved(double[] stock){
+        if(unit.plans().isEmpty()) return false;
+        for(BuildPlan b : unit.plans()){
+            boolean lacks = false;
+            if(!b.breaking && b.block != null) for(ItemStack s : b.block.requirements){
+                double left = left(b, s);
+                lacks |= left > 0 && stock[s.item.id] < (drone.starved ? left : 1);
+            }
+            if(!lacks) return false;
+        }
+        return true;
     }
 
     private boolean finished(CoreBuild core, Task t){
@@ -457,6 +479,24 @@ public final class Agent{
             measure();
         }
         double[] open = open(), need = null;
+        if(starved(stock)){
+            if(!drone.starved) starving = tick;
+            drone.starved = true;
+            need = cat.zero();
+            boolean hope = false;
+            for(int i = 0; i < need.length; i++){
+                need[i] = Math.max(0, open[i] - stock[i]);
+                hope |= need[i] > 0 && (oreTile[i] != null || income[i] > 0);
+            }
+            if(!hope && tick - starving > 60 * 30){
+                //what has been begun is taken down again, and the next plan starts from what there is
+                changed();
+                return;
+            }
+            mine(bottleneck(need));
+            return;
+        }
+        drone.starved = false;
         while(!queue.isEmpty() && active.size() < 3 && quota > 0){
             Task t = queue.peekFirst();
             if(t.step.type == Economy.CARRY){

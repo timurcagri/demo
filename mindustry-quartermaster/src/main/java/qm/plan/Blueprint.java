@@ -34,6 +34,10 @@ public final class Blueprint{
     /** One entry per drill site of the plan. */
     public final List<Drill> drills = new ArrayList<>();
     public final List<Slot> lineSlots = new ArrayList<>();
+    /** Taps divide belts into sections: before a tap, a factory can supply it; behind it, a factory only gets what is left. */
+    public int[] sectionTree = {};
+    /** Number of taps before each section on its line. */
+    public int[] sectionRank = {};
     public final List<Slot> coreSlots = new ArrayList<>();
     public final List<Catalog.Core> coreUpgrades = new ArrayList<>();
     /** The player's demands, the belts that lead to them, and the ways to feed these. */

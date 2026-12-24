@@ -55,6 +55,8 @@ final class Events{
         CoreBuild core = agent.team.core();
         for(String[] e : list){
             if((int)(Double.parseDouble(e[0]) * 60) != tick) continue;
+            //what has been finished so far was allowed by the zone as it was until now
+            check();
             String done = run(core, e);
             System.out.printf("%7.1fs EVENT %s%s%n", tick / 60.0, String.join(" ", Arrays.copyOfRange(e, 1, e.length)), done.isEmpty() ? "" : " -> " + done);
         }

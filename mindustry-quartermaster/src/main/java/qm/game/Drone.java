@@ -18,6 +18,8 @@ import mindustry.world.blocks.storage.CoreBlock.*;
 public final class Drone extends AIController{
     /** Ore tile to mine when nothing is being built, or null. */
     public Tile ore;
+    /** Whether mining comes first, because the items for all building sites have run out. */
+    public boolean starved;
     /** Items delivered by hand since the start, per item. */
     public final int[] mined = new int[Vars.content.items().size];
     /** Ticks spent building and mining, for statistics. */
@@ -55,7 +57,7 @@ public final class Drone extends AIController{
     public void updateMovement(){
         CoreBuild core = unit.closestCore();
         if(core == null) return;
-        unit.updateBuilding = true;
+        unit.updateBuilding = !starved;
         BuildPlan plan = unit.buildPlan();
         cooldown -= Time.delta;
         sinceMining += Time.delta;
@@ -63,7 +65,7 @@ public final class Drone extends AIController{
         Building to = errand == null ? null : errand.loaded ? errand.target : core;
         if(to != null && !unit.within(to, REACH)){
             moveTo(to, REACH * 0.9f);
-        }else if(plan != null){
+        }else if(plan != null && !starved){
             //stay where everything that is needed next is in reach
             moveTo(plan, unit.type.buildRange * 0.8f);
             if(unit.activelyBuilding()) building++;
@@ -170,6 +172,7 @@ public final class Drone extends AIController{
     Drone copy(){
         Drone d = new Drone();
         d.ore = ore;
+        d.starved = starved;
         d.building = building;
         d.mining = mining;
         d.carrying = carrying;

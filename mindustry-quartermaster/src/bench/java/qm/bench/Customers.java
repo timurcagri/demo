@@ -163,6 +163,11 @@ final class Customers{
         }
     }
 
+    /** What the planner credits for the items that have arrived. */
+    double credit(double[] price){
+        return list.stream().mapToDouble(o -> Economy.DELIVERED * price[o.item.id] * Math.min(o.got, o.asked)).sum();
+    }
+
     /** Items that each consumer has got so far. */
     double[] got(){
         return list.stream().mapToDouble(o -> o.got).toArray();

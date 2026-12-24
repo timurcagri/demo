@@ -30,7 +30,7 @@ public final class Economy{
     /** How many later steps may be pulled forward while the next one is not affordable. */
     private static final int BACKFILL = 10;
     /** Value of an item that reaches a demand of the player, relative to one in the core. */
-    private static final double DELIVERED = 12;
+    public static final double DELIVERED = 12;
     /** Value per second of having a demand supplied by a belt, which keeps working whatever the unit does. */
     private static final double CONNECTED = 1;
     /** Largest share of the unit's time that may go into carrying items to demands. */
@@ -604,10 +604,10 @@ public final class Economy{
                 if(any) list.add(new int[]{FAST_BELT, k, 0, 1});
             }
         }
-        for(int k = 0; k < bp.treeCount; k++){
+        for(int k = 0; k < bp.sectionTree.length; k++){
             for(int r = 0; r < recipes; r++){
                 int count = 0;
-                for(Slot slot : bp.lineSlots) if(slot.tree == k && slot.parts[r] != null) count++;
+                for(Slot slot : bp.lineSlots) if(slot.section == k && slot.parts[r] != null) count++;
                 if(count > 0) list.add(new int[]{LINE_FACTORY, k, r, count});
             }
         }
@@ -676,7 +676,7 @@ public final class Economy{
                     produces[t][i] = rOut[b][i] > 0;
                     uses[i] = rIn[b][i] > 0 || rPower[b] > 0 && (type == LINE_FACTORY || a == 0) && beltFuel[i];
                 }
-                if(type == LINE_FACTORY) tokenTree[t] = a;
+                if(type == LINE_FACTORY) tokenTree[t] = bp.sectionTree[a];
                 made = coreCost[b].clone();
                 if(type == CORE_FACTORY){
                     for(int i = 0; i < m; i++) made[i] += unloaderCost[i] + (a == 1 && rPower[b] > 0 ? panelCost[i] : 0);
@@ -1130,7 +1130,7 @@ public final class Economy{
             case LINE_FACTORY -> {
                 object = -1;
                 for(int j = 0; j < lineSlot.length; j++){
-                    if(lineSlot[j] == -1 && slotCost[j][b] != null && bp.lineSlots.get(j).tree == a && (forced == -1 || forced == j)){
+                    if(lineSlot[j] == -1 && slotCost[j][b] != null && bp.lineSlots.get(j).section == a && (forced == -1 || forced == j)){
                         object = j;
                         break;
                     }
@@ -1261,7 +1261,7 @@ public final class Economy{
             case LINE_FACTORY -> {
                 lineSlot[object] = b;
                 lay(bp.lineSlots.get(object).line, bp.lineSlots.get(object).pos);
-                treeRates(a);
+                treeRates(bp.sectionTree[a]);
             }
             case CORE_FACTORY -> occupy(object, b, a == 1);
             case CORE_UPGRADE -> {
@@ -1828,7 +1828,7 @@ public final class Economy{
                 yield d.item * 4096L + d.levels[b].id;
             }
             case CORE_FACTORY -> b * 2L + a;
-            case LINE_FACTORY -> b;
+            case LINE_FACTORY -> tree ? b * 64L + bp.sectionRank[a] : b;
             case DEMAND -> bp.layout.lines.get(bp.links.get(a).line).demand * 4L + (bp.links.get(a).core ? 1 : bp.links.get(a).outlet == -1 ? 2 : 3);
             case CARRY -> bp.demands.get(a).id;
             default -> 0;
@@ -1868,7 +1868,7 @@ public final class Economy{
             case NEW -> "drill " + cat.items[item[gItem[tA[token]]]].name + " L" + (tB[token] + 1) + " tree " + gTree[tA[token]];
             case UPGRADE -> "upgrade " + cat.items[item[gItem[tA[token]]]].name + " L" + (tB[token] + 1) + " tree " + gTree[tA[token]];
             case FAST_BELT -> "fast belts tree " + tA[token];
-            case LINE_FACTORY -> cat.crafters.get(tB[token]).name + " beside tree " + tA[token];
+            case LINE_FACTORY -> cat.crafters.get(tB[token]).name + " beside tree " + bp.sectionTree[tA[token]] + (bp.sectionRank[tA[token]] == 0 ? "" : " behind tap " + bp.sectionRank[tA[token]]);
             case CORE_FACTORY -> cat.crafters.get(tB[token]).name + " at core" + (tA[token] == 1 ? " (panels)" : "");
             case CORE_UPGRADE -> "core upgrade";
             case CARRY -> "carry " + cat.items[bp.demands.get(tA[token]).item].name + " to demand " + bp.demands.get(tA[token]).id;

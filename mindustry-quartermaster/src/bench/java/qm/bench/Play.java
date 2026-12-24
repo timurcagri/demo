@@ -97,7 +97,7 @@ public final class Play{
             Plan first = null;
             int from = 0;
             //the planner's objective, measured on what really happens
-            double discount = 0.7 / seconds, average = 0;
+            double discount = 0.7 / seconds, average = 0, served = 0;
             for(int t = 0; t <= seconds * 60; t++){
                 brain.tick = now[0] = t;
                 agent.update();
@@ -115,8 +115,14 @@ public final class Play{
                     real = cat.zero();
                     core = Team.sharded.core();
                     for(int i = 0; i < real.length; i++) real[i] = core.items.get(i);
-                    if(first != null) average += Economy.worth(real, first.price, core.storageCapacity) * Math.exp(-discount * t / 60) * discount;
-                    if(t == seconds * 60) System.out.printf("SCORE %.0f (time average %.0f, final %.0f)%n", average + Economy.worth(real, first.price, core.storageCapacity) * Math.exp(-discount * seconds), average, Economy.worth(real, first.price, core.storageCapacity));
+                    if(first != null){
+                        average += Economy.worth(real, first.price, core.storageCapacity) * Math.exp(-discount * t / 60) * discount;
+                        served += customers.credit(first.price) * Math.exp(-discount * t / 60) * discount;
+                    }
+                    if(t == seconds * 60){
+                        double left = Economy.worth(real, first.price, core.storageCapacity), end = Math.exp(-discount * seconds), all = served + customers.credit(first.price) * end;
+                        System.out.printf("SCORE %.0f (time average %.0f, final %.0f)%s%n", average + left * end, average, left, customers.isEmpty() ? "" : String.format(" + deliveries %.0f = %.0f", all, average + left * end + all));
+                    }
                 }
                 if(t % (60 * every) == 0 && first != null){
                     if(Boolean.getBoolean("qm.debug")) System.out.println("      " + agent.debug());
